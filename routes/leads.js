@@ -8,7 +8,7 @@ const Lead = require("../models/Lead");
 const router = express.Router();
 
 const upload = multer({
-  dest: "uploads/",
+  storage: multer.memoryStorage(),
   limits: {
     fileSize: 2 * 1024 * 1024,
   },
@@ -67,7 +67,7 @@ router.post("/import", upload.single("file"), async (req, res) => {
 
   try {
     await new Promise((resolve, reject) => {
-      fs.createReadStream(req.file.path)
+      fs.createReadStream(req.file.buffer)
         .pipe(csv())
         .on("data", (row) => {
           rows.push(row);
@@ -106,7 +106,7 @@ router.post("/import", upload.single("file"), async (req, res) => {
       }
     }
 
-    fs.unlink(req.file.path, () => {});
+    fs.unlink(req.file.buffer, () => {});
 
     res.json({
       message: "Import completed.",
@@ -115,7 +115,7 @@ router.post("/import", upload.single("file"), async (req, res) => {
       totalRows: rows.length,
     });
   } catch (error) {
-    fs.unlink(req.file.path, () => {});
+    fs.unlink(req.file.buffer, () => {});
 
     console.error(error);
 
