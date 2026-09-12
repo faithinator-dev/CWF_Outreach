@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
+  <title>CWF Outreach</title>
+
+  <link
+    rel="stylesheet"
+    href="/style.css"
+  >
+</head>
+
+<body>
+
+  <main class="container">
+
+    <header class="header">
+      <div>
+        <p class="eyebrow">CWF</p>
+        <h1>Outreach</h1>
+        <p>
+          Manage your business leads and
+          outreach campaigns.
+        </p>
+      </div>
+    </header>
+
+    <section class="stats">
+
+      <div class="card">
+        <span>Total</span>
+        <strong id="total">0</strong>
+      </div>
+
+      <div class="card">
+        <span>Pending</span>
+        <strong id="pending">0</strong>
+      </div>
+
+      <div class="card">
+        <span>Sent</span>
+        <strong id="sent">0</strong>
+      </div>
+
+      <div class="card">
+        <span>Replies</span>
+        <strong id="replied">0</strong>
+      </div>
+
+    </section>
+
+    <section class="panel">
+
+      <h2>Import Leads</h2>
+
+      <p class="muted">
+        CSV columns:
+        <code>name,email,company</code>
+      </p>
+
+      <form id="uploadForm">
+
+        <input
+          type="file"
+          id="csvFile"
+          accept=".csv,text/csv"
+          required
+        >
+
+        <button type="submit">
+          Import CSV
+        </button>
+
+      </form>
+
+      <p id="uploadResult"></p>
+
+    </section>
+
+    <section class="panel">
+
+      <h2>Create Campaign</h2>
+
+      <label>
+        Subject
+      </label>
+
+      <input
+        id="subject"
+        type="text"
+        placeholder="Website for your business"
+      >
+
+      <label>
+        Message
+      </label>
+
+      <textarea
+        id="message"
+        rows="12"
+        placeholder="Hello {{name}}..."
+      ></textarea>
+
+      <p class="hint">
+        Available variables:
+        <code>{{name}}</code>
+        and
+        <code>{{company}}</code>
+      </p>
+
+      <div class="actions">
+
+        <button
+          id="startBtn"
+          class="primary"
+        >
+          Start Campaign
+        </button>
+
+        <button
+          id="pauseBtn"
+          class="secondary"
+        >
+          Pause
+        </button>
+
+        <button
+          id="stopBtn"
+          class="danger"
+        >
+          Stop
+        </button>
+
+      </div>
+
+      <p id="campaignResult"></p>
+
+    </section>
+
+    <section class="panel">
+
+      <div class="section-header">
+
+        <div>
+          <h2>Leads</h2>
+          <p class="muted">
+            Your imported businesses.
+          </p>
+        </div>
+
+        <button
+          onclick="loadLeads()"
+          class="secondary"
+        >
+          Refresh
+        </button>
+
+      </div>
+
+      <div class="table-wrapper">
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Delete</th>
+            </tr>
+          </thead>
+
+          <tbody id="leadTable"></tbody>
+
+        </table>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <script src="/app.js"></script>
+
+</body>
+</html>
