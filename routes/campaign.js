@@ -1,4 +1,5 @@
 const express = require("express");
+const router = express.Router();
 
 const Lead = require("../models/Lead");
 const Campaign = require("../models/Campaign");
@@ -9,19 +10,9 @@ const {
   getMailerStatus,
 } = require("../services/mailer");
 
-const router = express.Router();
+const BATCH_SIZE = Number(process.env.CAMPAIGN_BATCH_SIZE || 5);
 
-/*
-|--------------------------------------------------------------------------
-| Worker state
-|--------------------------------------------------------------------------
-*/
-
-let workerRunning = false;
-let activeCampaignId = null;
-let stopRequested = false;
-
-const SEND_DELAY = 5000;
+const SEND_DELAY = Number(process.env.SEND_DELAY || 2000);
 
 /*
 |--------------------------------------------------------------------------
@@ -36,128 +27,159 @@ function sleep(ms) {
 }
 
 function personalize(text, lead) {
-  const name = String(lead.name || "").trim();
+  if (!text) return "";
 
-  const company = String(lead.company || "").trim();
+  return text.replace(/{{\s*(name|company|email)\s*}}/gi, (_, variable) => {
+    const key = variable.toLowerCase();
 
-  return String(text)
-    .replace(/\{\{\s*name\s*\}\}/gi, name || "there")
-    .replace(/\{\{\s*company\s*\}\}/gi, company || "your business");
+    if (key === "name") {
+      return lead.name || "there";
+    }
+
+    if (key === "company") {
+      return lead.company || "your company";
+    }
+
+    if (key === "email") {
+      return lead.email || "";
+    }
+
+    return "";
+  });
+}
+
+function getProgress(campaign) {
+  const total = campaign.totalCount || 0;
+
+  const processed = (campaign.sentCount || 0) + (campaign.failedCount || 0);
+
+  const percentage =
+    total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
+
+  return {
+    total,
+    sent: campaign.sentCount || 0,
+    failed: campaign.failedCount || 0,
+    processed,
+    remaining: Math.max(0, total - processed),
+    percentage,
+  };
 }
 
 /*
 |--------------------------------------------------------------------------
-| GET /api/campaign/mailer-status
+| SMTP status
 |--------------------------------------------------------------------------
 */
 
 router.get("/mailer-status", async (req, res) => {
-  const config = getMailerStatus();
-
-  if (!config.configured) {
-    return res.json({
-      configured: false,
-      connected: false,
-      message: "SMTP configuration is incomplete.",
-      config,
-    });
-  }
-
   try {
-    await verifyMailer();
+    const status = getMailerStatus();
 
     res.json({
-      configured: true,
-      connected: true,
-      message: "SMTP connection is working.",
-      config,
+      ok: true,
+      ...status,
     });
   } catch (error) {
-    res.json({
-      configured: true,
-      connected: false,
-      message: error.message || "SMTP verification failed.",
-      config,
+    res.status(500).json({
+      ok: false,
+      message: error.message,
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| POST /api/campaign/test-email
+| Test email
 |--------------------------------------------------------------------------
 */
 
 router.post("/test-email", async (req, res) => {
   try {
-    const { email, subject, message } = req.body;
+    const { to, subject, message } = req.body;
 
-    if (!email || !String(email).trim()) {
+    if (!to) {
       return res.status(400).json({
-        error: "Test email address is required.",
+        ok: false,
+        message: "Test recipient email is required.",
       });
     }
 
-    if (!subject || !String(subject).trim()) {
+    if (!subject) {
       return res.status(400).json({
-        error: "Subject is required.",
+        ok: false,
+        message: "Subject is required.",
       });
     }
 
-    if (!message || !String(message).trim()) {
+    if (!message) {
       return res.status(400).json({
-        error: "Message is required.",
+        ok: false,
+        message: "Message is required.",
       });
     }
 
     await verifyMailer();
 
     await sendEmail({
-      to: String(email).trim(),
-      subject: String(subject).trim(),
-      text: String(message).trim(),
+      to,
+      subject,
+      text: message,
     });
 
-    res.json({
-      success: true,
+    return res.json({
+      ok: true,
       message: "Test email sent successfully.",
     });
   } catch (error) {
-    console.error("Test email error:", error);
+    console.error("Test email failed:", error);
 
-    res.status(500).json({
-      error: error.message || "Could not send test email.",
+    return res.status(500).json({
+      ok: false,
+      message: error.message || "Test email failed.",
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| POST /api/campaign/start
+| Start campaign
 |--------------------------------------------------------------------------
 */
 
 router.post("/start", async (req, res) => {
   try {
-    if (workerRunning) {
+    const { subject, message } = req.body;
+
+    if (!subject?.trim()) {
       return res.status(400).json({
-        error: "A campaign is already running.",
+        ok: false,
+        message: "Campaign subject is required.",
       });
     }
 
-    const subject = String(req.body.subject || "").trim();
-
-    const message = String(req.body.message || "").trim();
-
-    if (!subject) {
+    if (!message?.trim()) {
       return res.status(400).json({
-        error: "Subject is required.",
+        ok: false,
+        message: "Campaign message is required.",
       });
     }
 
-    if (!message) {
-      return res.status(400).json({
-        error: "Message is required.",
+    /*
+    |--------------------------------------------------------------------------
+    | Only one active campaign at a time
+    |--------------------------------------------------------------------------
+    */
+
+    const activeCampaign = await Campaign.findOne({
+      status: "running",
+    });
+
+    if (activeCampaign) {
+      return res.status(409).json({
+        ok: false,
+        message: "Another campaign is already running.",
+        campaignId: activeCampaign._id,
       });
     }
 
@@ -171,25 +193,26 @@ router.post("/start", async (req, res) => {
       await verifyMailer();
     } catch (error) {
       return res.status(503).json({
-        error:
-          "SMTP is unavailable. Check your mail settings before starting the campaign.",
-        details: error.message,
+        ok: false,
+        message: "SMTP verification failed.",
+        error: error.message,
       });
     }
 
     /*
     |--------------------------------------------------------------------------
-    | Count sendable leads
+    | Count pending leads
     |--------------------------------------------------------------------------
     */
 
-    const pendingCount = await Lead.countDocuments({
+    const totalCount = await Lead.countDocuments({
       status: "pending",
     });
 
-    if (pendingCount === 0) {
+    if (totalCount === 0) {
       return res.status(400).json({
-        error: "There are no pending leads.",
+        ok: false,
+        message: "There are no pending leads to send.",
       });
     }
 
@@ -200,205 +223,177 @@ router.post("/start", async (req, res) => {
     */
 
     const campaign = await Campaign.create({
-      subject,
-      message,
+      subject: subject.trim(),
+      message: message.trim(),
 
       status: "running",
 
-      totalCount: pendingCount,
+      totalCount,
 
       sentCount: 0,
-
       failedCount: 0,
 
       startedAt: new Date(),
 
+      pausedAt: null,
+      stoppedAt: null,
+      completedAt: null,
+
       lastError: "",
     });
 
-    activeCampaignId = campaign._id.toString();
-
-    stopRequested = false;
-    workerRunning = true;
-
-    /*
-    |--------------------------------------------------------------------------
-    | Start worker
-    |--------------------------------------------------------------------------
-    */
-
-    runCampaign(campaign._id.toString()).catch(async (error) => {
-      console.error("Campaign worker crashed:", error);
-
-      try {
-        await Campaign.findByIdAndUpdate(campaign._id, {
-          status: "stopped",
-          lastError: error.message || "Campaign worker crashed.",
-          stoppedAt: new Date(),
-        });
-      } catch (dbError) {
-        console.error("Campaign crash cleanup error:", dbError);
-      }
-
-      workerRunning = false;
-      activeCampaignId = null;
-    });
-
-    res.json({
-      success: true,
-
-      message: "Campaign started.",
-
-      campaignId: campaign._id,
-
-      total: pendingCount,
+    return res.status(201).json({
+      ok: true,
+      message:
+        "Campaign started. The campaign processor will handle the leads.",
+      campaign: {
+        id: campaign._id,
+        status: campaign.status,
+        ...getProgress(campaign),
+      },
     });
   } catch (error) {
-    console.error("Start campaign error:", error);
+    console.error("Campaign start failed:", error);
 
-    res.status(500).json({
-      error: "Could not start campaign.",
+    return res.status(500).json({
+      ok: false,
+      message: error.message || "Failed to start campaign.",
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| POST /api/campaign/pause
+| Pause campaign
 |--------------------------------------------------------------------------
 */
 
 router.post("/pause", async (req, res) => {
   try {
-    if (!activeCampaignId) {
-      return res.status(400).json({
-        error: "No active campaign.",
-      });
-    }
-
-    const campaign = await Campaign.findById(activeCampaignId);
+    const campaign = await Campaign.findOneAndUpdate(
+      {
+        status: "running",
+      },
+      {
+        $set: {
+          status: "paused",
+          pausedAt: new Date(),
+        },
+      },
+      {
+        returnDocument: "after",
+      },
+    );
 
     if (!campaign) {
       return res.status(404).json({
-        error: "Campaign not found.",
+        ok: false,
+        message: "No running campaign found.",
       });
     }
 
-    if (campaign.status !== "running") {
-      return res.status(400).json({
-        error: `Campaign is already ${campaign.status}.`,
-      });
-    }
-
-    campaign.status = "paused";
-    campaign.pausedAt = new Date();
-
-    await campaign.save();
-
-    res.json({
-      success: true,
+    return res.json({
+      ok: true,
       message: "Campaign paused.",
+      campaign: {
+        id: campaign._id,
+        status: campaign.status,
+        ...getProgress(campaign),
+      },
     });
   } catch (error) {
-    console.error("Pause campaign error:", error);
-
-    res.status(500).json({
-      error: "Could not pause campaign.",
+    return res.status(500).json({
+      ok: false,
+      message: error.message,
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| POST /api/campaign/stop
+| Stop campaign
 |--------------------------------------------------------------------------
 */
 
 router.post("/stop", async (req, res) => {
   try {
-    if (!activeCampaignId) {
-      return res.status(400).json({
-        error: "No active campaign.",
-      });
-    }
-
-    stopRequested = true;
-
-    const campaign = await Campaign.findById(activeCampaignId);
+    const campaign = await Campaign.findOneAndUpdate(
+      {
+        status: {
+          $in: ["running", "paused"],
+        },
+      },
+      {
+        $set: {
+          status: "stopped",
+          stoppedAt: new Date(),
+        },
+      },
+      {
+        returnDocument: "after",
+      },
+    );
 
     if (!campaign) {
       return res.status(404).json({
-        error: "Campaign not found.",
+        ok: false,
+        message: "No active campaign found.",
       });
     }
 
-    campaign.status = "stopped";
-    campaign.stoppedAt = new Date();
-
-    await campaign.save();
-
-    res.json({
-      success: true,
+    return res.json({
+      ok: true,
       message: "Campaign stopped.",
+      campaign: {
+        id: campaign._id,
+        status: campaign.status,
+        ...getProgress(campaign),
+      },
     });
   } catch (error) {
-    console.error("Stop campaign error:", error);
-
-    res.status(500).json({
-      error: "Could not stop campaign.",
+    return res.status(500).json({
+      ok: false,
+      message: error.message,
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| GET /api/campaign/status
+| Campaign status
 |--------------------------------------------------------------------------
 */
 
 router.get("/status", async (req, res) => {
   try {
-    let campaign = null;
-
-    if (activeCampaignId) {
-      campaign = await Campaign.findById(activeCampaignId);
-    }
+    const campaign = await Campaign.findOne().sort({ createdAt: -1 }).lean();
 
     if (!campaign) {
-      campaign = await Campaign.findOne().sort({
-        createdAt: -1,
+      return res.json({
+        ok: true,
+        campaign: null,
       });
     }
 
-    let progress = 0;
+    return res.json({
+      ok: true,
 
-    if (campaign && campaign.totalCount > 0) {
-      const processed = campaign.sentCount + campaign.failedCount;
-
-      progress = Math.round((processed / campaign.totalCount) * 100);
-    }
-
-    res.json({
-      workerRunning,
-
-      activeCampaignId,
-
-      campaign,
-
-      progress,
+      campaign: {
+        ...campaign,
+        progress: getProgress(campaign),
+      },
     });
   } catch (error) {
-    console.error("Campaign status error:", error);
-
-    res.status(500).json({
-      error: "Could not get campaign status.",
+    return res.status(500).json({
+      ok: false,
+      message: error.message,
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| GET /api/campaign/history
+| Campaign history
 |--------------------------------------------------------------------------
 */
 
@@ -406,75 +401,106 @@ router.get("/history", async (req, res) => {
   try {
     const campaigns = await Campaign.find()
       .sort({ createdAt: -1 })
-      .limit(25)
+      .limit(50)
       .lean();
 
-    res.json(campaigns);
-  } catch (error) {
-    console.error("Campaign history error:", error);
+    return res.json({
+      ok: true,
 
-    res.status(500).json({
-      error: "Could not load campaign history.",
+      campaigns: campaigns.map((campaign) => ({
+        ...campaign,
+        progress: getProgress(campaign),
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      ok: false,
+      message: error.message,
     });
   }
 });
 
 /*
 |--------------------------------------------------------------------------
-| Campaign worker
+| PROCESS CAMPAIGN BATCH
+|--------------------------------------------------------------------------
+|
+| This endpoint processes a small number of leads.
+|
+| It is intentionally NOT an infinite worker.
+|
+| Vercel Cron can call this endpoint repeatedly.
+|
 |--------------------------------------------------------------------------
 */
 
-async function runCampaign(campaignId) {
-  console.log(`Campaign worker started: ${campaignId}`);
-
+router.post("/process", async (req, res) => {
   try {
-    while (true) {
-      if (stopRequested) {
-        console.log("Campaign stop requested.");
+    /*
+    |--------------------------------------------------------------------------
+    | Optional cron protection
+    |--------------------------------------------------------------------------
+    */
 
-        break;
+    const cronSecret = process.env.CRON_SECRET;
+
+    if (cronSecret) {
+      const authorization = req.headers.authorization || "";
+
+      const expected = `Bearer ${cronSecret}`;
+
+      if (authorization !== expected) {
+        return res.status(401).json({
+          ok: false,
+          message: "Unauthorized.",
+        });
       }
+    }
 
-      const campaign = await Campaign.findById(campaignId);
+    /*
+    |--------------------------------------------------------------------------
+    | Find running campaign
+    |--------------------------------------------------------------------------
+    */
 
-      if (!campaign) {
-        console.log("Campaign no longer exists.");
+    const campaign = await Campaign.findOne({
+      status: "running",
+    });
 
-        break;
-      }
+    if (!campaign) {
+      return res.json({
+        ok: true,
+        message: "No running campaign.",
+        processed: 0,
+      });
+    }
 
+    let processed = 0;
+    let sent = 0;
+    let failed = 0;
+
+    /*
+    |--------------------------------------------------------------------------
+    | Process a controlled batch
+    |--------------------------------------------------------------------------
+    */
+
+    for (let i = 0; i < BATCH_SIZE; i++) {
       /*
       |--------------------------------------------------------------------------
-      | Pause
+      | Re-check campaign status
       |--------------------------------------------------------------------------
       */
 
-      if (campaign.status === "paused") {
-        console.log("Campaign paused.");
+      const currentCampaign = await Campaign.findById(campaign._id);
 
-        return;
-      }
-
-      /*
-      |--------------------------------------------------------------------------
-      | Stop
-      |--------------------------------------------------------------------------
-      */
-
-      if (campaign.status === "stopped") {
-        console.log("Campaign stopped.");
-
-        break;
-      }
-
-      if (campaign.status !== "running") {
+      if (!currentCampaign || currentCampaign.status !== "running") {
         break;
       }
 
       /*
       |--------------------------------------------------------------------------
-      | Claim next pending lead
+      | Atomically claim one pending lead
       |--------------------------------------------------------------------------
       */
 
@@ -482,104 +508,71 @@ async function runCampaign(campaignId) {
         {
           status: "pending",
         },
-
         {
           $set: {
             status: "sending",
             lastAttemptAt: new Date(),
           },
         },
-
         {
+          returnDocument: "after",
           sort: {
             createdAt: 1,
           },
-
-          returnDocument: "after",
         },
       );
 
-      /*
-      |--------------------------------------------------------------------------
-      | No more leads
-      |--------------------------------------------------------------------------
-      */
-
       if (!lead) {
-        await Campaign.findByIdAndUpdate(campaignId, {
-          status: "completed",
-          completedAt: new Date(),
-        });
+        /*
+        |--------------------------------------------------------------------------
+        | No more pending leads
+        |--------------------------------------------------------------------------
+        */
 
-        console.log("Campaign completed.");
+        await Campaign.findByIdAndUpdate(campaign._id, {
+          $set: {
+            status: "completed",
+            completedAt: new Date(),
+          },
+        });
 
         break;
       }
 
-      console.log(`Sending to ${lead.email}`);
-
-      /*
-      |--------------------------------------------------------------------------
-      | Send
-      |--------------------------------------------------------------------------
-      */
-
       try {
-        const personalizedMessage = personalize(campaign.message, lead);
+        const personalizedSubject = personalize(currentCampaign.subject, lead);
 
-        const personalizedSubject = personalize(campaign.subject, lead);
+        const personalizedMessage = personalize(currentCampaign.message, lead);
 
         await sendEmail({
           to: lead.email,
-
           subject: personalizedSubject,
-
           text: personalizedMessage,
         });
-
-        /*
-        |--------------------------------------------------------------------------
-        | Success
-        |--------------------------------------------------------------------------
-        */
 
         await Lead.findByIdAndUpdate(lead._id, {
           $set: {
             status: "sent",
-
             sentAt: new Date(),
-
-            lastAttemptAt: new Date(),
-
             lastError: "",
           },
         });
 
-        await Campaign.findByIdAndUpdate(campaignId, {
+        await Campaign.findByIdAndUpdate(campaign._id, {
           $inc: {
             sentCount: 1,
           },
         });
 
-        console.log(`Successfully sent to ${lead.email}`);
+        sent++;
+        processed++;
       } catch (error) {
-        /*
-        |--------------------------------------------------------------------------
-        | Failed
-        |--------------------------------------------------------------------------
-        */
-
-        const errorMessage = error.message || "Email failed.";
-
-        console.error(`Failed to send to ${lead.email}:`, errorMessage);
+        console.error(`Failed to send ${lead.email}:`, error.message);
 
         await Lead.findByIdAndUpdate(lead._id, {
           $set: {
             status: "failed",
-
-            lastError: errorMessage,
-
-            lastAttemptAt: new Date(),
+            lastError: error.message || "Email sending failed.",
           },
 
           $inc: {
@@ -587,50 +580,82 @@ async function runCampaign(campaignId) {
           },
         });
 
-        await Campaign.findByIdAndUpdate(campaignId, {
+        await Campaign.findByIdAndUpdate(campaign._id, {
           $inc: {
             failedCount: 1,
           },
 
           $set: {
-            lastError: errorMessage,
+            lastError: error.message || "Email sending failed.",
           },
         });
+
+        failed++;
+        processed++;
       }
 
       /*
       |--------------------------------------------------------------------------
-      | Delay
+      | Small delay between messages
       |--------------------------------------------------------------------------
       */
 
-      if (!stopRequested) {
+      if (i < BATCH_SIZE - 1) {
         await sleep(SEND_DELAY);
       }
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Check whether campaign has finished
+    |--------------------------------------------------------------------------
+    */
+
+    const remaining = await Lead.countDocuments({
+      status: "pending",
+    });
+
+    const updatedCampaign = await Campaign.findById(campaign._id);
+
+    if (
+      updatedCampaign &&
+      updatedCampaign.status === "running" &&
+      remaining === 0
+    ) {
+      updatedCampaign.status = "completed";
+
+      updatedCampaign.completedAt = new Date();
+
+      await updatedCampaign.save();
+    }
+
+    return res.json({
+      ok: true,
+
+      campaignId: campaign._id,
+
+      processed,
+      sent,
+      failed,
+
+      remaining,
+
+      campaign: updatedCampaign
+        ? {
+            status: updatedCampaign.status,
+
+            ...getProgress(updatedCampaign),
+          }
+        : null,
+    });
   } catch (error) {
-    console.error("Campaign worker error:", error);
+    console.error("Campaign processor failed:", error);
 
-    try {
-      await Campaign.findByIdAndUpdate(campaignId, {
-        status: "stopped",
-
-        stoppedAt: new Date(),
-
-        lastError: error.message || "Campaign worker failed.",
-      });
-    } catch (dbError) {
-      console.error("Campaign cleanup error:", dbError);
-    }
-  } finally {
-    workerRunning = false;
-
-    if (activeCampaignId === campaignId) {
-      activeCampaignId = null;
-    }
-
-    console.log(`Campaign worker finished: ${campaignId}`);
+    return res.status(500).json({
+      ok: false,
+      message: error.message || "Campaign processing failed.",
+    });
   }
-}
+});
 
 module.exports = router;

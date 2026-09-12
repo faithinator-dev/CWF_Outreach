@@ -1,193 +1,1750 @@
-<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html><html lang="en">
 <head>
-  <meta charset="UTF-8">
-
+  <meta charset="UTF-8" />
   <meta
     name="viewport"
     content="width=device-width, initial-scale=1.0"
-  >
+  /><meta
+name="description"
+content="CWF Lead Outreach — professional lead and campaign management dashboard."
+/>
 
-  <title>CWF Outreach</title>
+  <title>CWF Lead Outreach</title>  <link rel="stylesheet" href="/style.css" />
+</head><body>  <div class="app"><!-- =====================================================
+     SIDEBAR
+     ===================================================== -->
 
-  <link
-    rel="stylesheet"
-    href="/style.css"
-  >
-</head>
+<aside class="sidebar" id="sidebar">
 
-<body>
+  <div class="logo">
+    <div class="logo-mark">
+      CWF
+    </div>
 
-  <main class="container">
+    <div>
+      <div class="logo-text">
+        Lead Outreach
+      </div>
 
-    <header class="header">
+      <span class="logo-subtitle">
+        Campaign Workspace
+      </span>
+    </div>
+  </div>
+
+  <nav class="nav">
+
+    <div class="nav-section">
+      Workspace
+    </div>
+
+    <button
+      class="nav-item active"
+      data-section="dashboard"
+      type="button"
+    >
+      <span class="nav-icon">⌂</span>
+      <span>Dashboard</span>
+    </button>
+
+    <button
+      class="nav-item"
+      data-section="leads"
+      type="button"
+    >
+      <span class="nav-icon">◉</span>
+      <span>Leads</span>
+    </button>
+
+    <button
+      class="nav-item"
+      data-section="campaigns"
+      type="button"
+    >
+      <span class="nav-icon">✉</span>
+      <span>Campaigns</span>
+    </button>
+
+    <div class="nav-section">
+      Tools
+    </div>
+
+    <button
+      class="nav-item"
+      data-section="import"
+      type="button"
+    >
+      <span class="nav-icon">↑</span>
+      <span>Import Leads</span>
+    </button>
+
+    <button
+      class="nav-item"
+      data-section="test-email"
+      type="button"
+    >
+      <span class="nav-icon">➤</span>
+      <span>Test Email</span>
+    </button>
+
+    <button
+      class="nav-item"
+      data-section="settings"
+      type="button"
+    >
+      <span class="nav-icon">⚙</span>
+      <span>System</span>
+    </button>
+
+  </nav>
+
+  <div class="sidebar-bottom">
+
+    <div class="account-card">
+
+      <div class="avatar">
+        FT
+      </div>
+
       <div>
-        <p class="eyebrow">CWF</p>
-        <h1>Outreach</h1>
-        <p>
-          Manage your business leads and
-          outreach campaigns.
-        </p>
-      </div>
-    </header>
+        <div class="account-name">
+          Faith Toluwanimi
+        </div>
 
-    <section class="stats">
-
-      <div class="card">
-        <span>Total</span>
-        <strong id="total">0</strong>
+        <div class="account-email">
+          CWF Outreach
+        </div>
       </div>
 
-      <div class="card">
-        <span>Pending</span>
-        <strong id="pending">0</strong>
+    </div>
+
+  </div>
+
+</aside>
+
+<div
+  class="sidebar-overlay"
+  id="sidebarOverlay"
+></div>
+
+
+<!-- =====================================================
+     MAIN
+     ===================================================== -->
+
+<main class="main">
+
+  <!-- TOPBAR -->
+
+  <header class="topbar">
+
+    <div class="flex items-center">
+
+      <button
+        class="mobile-menu"
+        id="mobileMenu"
+        type="button"
+        aria-label="Open menu"
+      >
+        ☰
+      </button>
+
+      <div>
+        <div
+          class="page-title"
+          id="pageTitle"
+        >
+          Dashboard
+        </div>
+
+        <div class="page-breadcrumb">
+          CWF Lead Outreach / Workspace
+        </div>
       </div>
 
-      <div class="card">
-        <span>Sent</span>
-        <strong id="sent">0</strong>
+    </div>
+
+    <div class="topbar-actions">
+
+      <button
+        class="btn btn-sm"
+        id="refreshBtn"
+        type="button"
+      >
+        ↻
+        Refresh
+      </button>
+
+      <button
+        class="btn btn-primary btn-sm"
+        id="quickCampaignBtn"
+        type="button"
+      >
+        + Campaign
+      </button>
+
+    </div>
+
+  </header>
+
+
+  <!-- ===================================================
+       CONTENT
+       =================================================== -->
+
+  <div class="content">
+
+    <!-- =================================================
+         DASHBOARD SECTION
+         ================================================= -->
+
+    <section
+      id="dashboardSection"
+      class="page-section"
+    >
+
+      <!-- HERO -->
+
+      <div class="hero">
+
+        <div class="hero-content">
+
+          <div class="hero-label">
+            ● Outreach Command Center
+          </div>
+
+          <h1 class="hero-title">
+            Turn your leads into conversations.
+          </h1>
+
+          <p class="hero-description">
+            Manage your prospects, create personalized
+            campaigns, and track your outreach from one
+            workspace.
+          </p>
+
+        </div>
+
+        <div class="hero-actions">
+
+          <button
+            class="btn btn-primary"
+            id="heroCampaignBtn"
+            type="button"
+          >
+            + New Campaign
+          </button>
+
+          <button
+            class="btn"
+            id="heroImportBtn"
+            type="button"
+          >
+            ↑ Import CSV
+          </button>
+
+        </div>
+
       </div>
 
-      <div class="card">
-        <span>Replies</span>
-        <strong id="replied">0</strong>
+
+      <!-- STATS -->
+
+      <div class="stats-grid">
+
+        <div class="stat-card">
+
+          <div class="stat-top">
+
+            <span class="stat-label">
+              Total Leads
+            </span>
+
+            <div class="stat-icon">
+              ◉
+            </div>
+
+          </div>
+
+          <div
+            class="stat-value"
+            id="totalLeads"
+          >
+            0
+          </div>
+
+          <div class="stat-change">
+            All contacts in workspace
+          </div>
+
+        </div>
+
+
+        <div class="stat-card">
+
+          <div class="stat-top">
+
+            <span class="stat-label">
+              Pending
+            </span>
+
+            <div class="stat-icon">
+              ◷
+            </div>
+
+          </div>
+
+          <div
+            class="stat-value"
+            id="pendingLeads"
+          >
+            0
+          </div>
+
+          <div class="stat-change warning">
+            Ready for outreach
+          </div>
+
+        </div>
+
+
+        <div class="stat-card">
+
+          <div class="stat-top">
+
+            <span class="stat-label">
+              Sent
+            </span>
+
+            <div class="stat-icon">
+              ✓
+            </div>
+
+          </div>
+
+          <div
+            class="stat-value"
+            id="sentLeads"
+          >
+            0
+          </div>
+
+          <div class="stat-change positive">
+            Successfully delivered
+          </div>
+
+        </div>
+
+
+        <div class="stat-card">
+
+          <div class="stat-top">
+
+            <span class="stat-label">
+              Failed
+            </span>
+
+            <div class="stat-icon">
+              !
+            </div>
+
+          </div>
+
+          <div
+            class="stat-value"
+            id="failedLeads"
+          >
+            0
+          </div>
+
+          <div class="stat-change danger">
+            Delivery failures
+          </div>
+
+        </div>
+
       </div>
 
-    </section>
 
-    <section class="panel">
+      <!-- MAIN DASHBOARD GRID -->
 
-      <h2>Import Leads</h2>
+      <div class="dashboard-grid">
 
-      <p class="muted">
-        CSV columns:
-        <code>name,email,company</code>
-      </p>
+        <!-- CAMPAIGN -->
 
-      <form id="uploadForm">
+        <div class="card">
 
-        <input
-          type="file"
-          id="csvFile"
-          accept=".csv,text/csv"
-          required
+          <div class="card-header">
+
+            <div>
+              <div class="card-title">
+                Active Campaign
+              </div>
+
+              <div class="card-subtitle">
+                Current outreach progress
+              </div>
+            </div>
+
+            <div
+              class="campaign-status"
+              id="campaignStatus"
+            >
+              <span
+                class="status-dot"
+                id="campaignStatusDot"
+              ></span>
+
+              <span id="campaignStatusText">
+                No Campaign
+              </span>
+            </div>
+
+          </div>
+
+          <div class="campaign-panel">
+
+            <div
+              id="campaignEmpty"
+              class="empty-state"
+            >
+
+              <div class="empty-icon">
+                ✉
+              </div>
+
+              <div class="empty-title">
+                No active campaign
+              </div>
+
+              <div class="empty-text">
+                Create a campaign and start reaching
+                your leads.
+              </div>
+
+              <button
+                class="btn btn-primary btn-sm"
+                id="emptyCampaignBtn"
+                type="button"
+                style="margin-top: 15px;"
+              >
+                Create Campaign
+              </button>
+
+            </div>
+
+
+            <div
+              id="campaignActive"
+              class="hidden"
+            >
+
+              <div
+                class="campaign-subject"
+                id="activeCampaignSubject"
+                style="
+                  font-size: 16px;
+                  font-weight: 800;
+                "
+              >
+                Campaign
+              </div>
+
+              <div
+                id="activeCampaignMessage"
+                class="text-muted"
+                style="
+                  margin-top: 5px;
+                  font-size: 11px;
+                "
+              >
+              </div>
+
+
+              <div class="progress-wrap">
+
+                <div class="progress-info">
+
+                  <span id="campaignProgressText">
+                    0 of 0 processed
+                  </span>
+
+                  <strong
+                    id="campaignPercentage"
+                  >
+                    0%
+                  </strong>
+
+                </div>
+
+                <div class="progress-track">
+
+                  <div
+                    class="progress-bar"
+                    id="campaignProgressBar"
+                  ></div>
+
+                </div>
+
+              </div>
+
+
+              <div
+                class="flex justify-between"
+                style="
+                  margin-top: 15px;
+                  gap: 10px;
+                  flex-wrap: wrap;
+                "
+              >
+
+                <div class="text-muted">
+                  Sent:
+                  <strong
+                    id="campaignSent"
+                    class="text-success"
+                  >
+                    0
+                  </strong>
+                </div>
+
+                <div class="text-muted">
+                  Failed:
+                  <strong
+                    id="campaignFailed"
+                    class="text-danger"
+                  >
+                    0
+                  </strong>
+                </div>
+
+                <div class="text-muted">
+                  Remaining:
+                  <strong
+                    id="campaignRemaining"
+                    class="text-primary"
+                  >
+                    0
+                  </strong>
+                </div>
+
+              </div>
+
+
+              <div
+                class="flex gap-2"
+                style="margin-top: 18px;"
+              >
+
+                <button
+                  class="btn btn-warning btn-sm"
+                  id="pauseCampaignBtn"
+                  type="button"
+                >
+                  Pause
+                </button>
+
+                <button
+                  class="btn btn-danger btn-sm"
+                  id="stopCampaignBtn"
+                  type="button"
+                >
+                  Stop
+                </button>
+
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+
+        <!-- QUICK ACTIONS -->
+
+        <div class="card">
+
+          <div class="card-header">
+
+            <div>
+              <div class="card-title">
+                Quick Actions
+              </div>
+
+              <div class="card-subtitle">
+                Common workspace operations
+              </div>
+            </div>
+
+          </div>
+
+          <div class="card-body">
+
+            <button
+              class="btn w-full"
+              id="quickImport"
+              type="button"
+              style="justify-content: flex-start;"
+            >
+              <span class="stat-icon">
+                ↑
+              </span>
+
+              Import leads
+            </button>
+
+            <button
+              class="btn w-full"
+              id="quickTestEmail"
+              type="button"
+              style="
+                margin-top: 8px;
+                justify-content: flex-start;
+              "
+            >
+              <span class="stat-icon">
+                ➤
+              </span>
+
+              Send test email
+            </button>
+
+            <button
+              class="btn w-full"
+              id="quickViewLeads"
+              type="button"
+              style="
+                margin-top: 8px;
+                justify-content: flex-start;
+              "
+            >
+              <span class="stat-icon">
+                ◉
+              </span>
+
+              View leads
+            </button>
+
+            <button
+              class="btn w-full"
+              id="quickHistory"
+              type="button"
+              style="
+                margin-top: 8px;
+                justify-content: flex-start;
+              "
+            >
+              <span class="stat-icon">
+                ◷
+              </span>
+
+              Campaign history
+            </button>
+
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <!-- RECENT LEADS -->
+
+      <div class="card table-card">
+
+        <div class="card-header">
+
+          <div>
+            <div class="card-title">
+              Recent Leads
+            </div>
+
+            <div class="card-subtitle">
+              Latest prospects added to your workspace
+            </div>
+          </div>
+
+          <button
+            class="btn btn-sm"
+            id="viewAllLeadsBtn"
+            type="button"
+          >
+            View all
+          </button>
+
+        </div>
+
+        <div
+          id="recentLeadsContainer"
         >
 
-        <button type="submit">
-          Import CSV
-        </button>
+          <div class="empty-state">
 
-      </form>
+            <div class="spinner"></div>
 
-      <p id="uploadResult"></p>
+          </div>
+
+        </div>
+
+      </div>
 
     </section>
 
-    <section class="panel">
 
-      <h2>Create Campaign</h2>
+    <!-- =================================================
+         LEADS SECTION
+         ================================================= -->
 
-      <label>
-        Subject
-      </label>
+    <section
+      id="leadsSection"
+      class="page-section hidden"
+    >
 
-      <input
-        id="subject"
-        type="text"
-        placeholder="Website for your business"
+      <div
+        class="flex justify-between items-center"
+        style="
+          margin-bottom: 20px;
+          gap: 12px;
+          flex-wrap: wrap;
+        "
       >
 
-      <label>
-        Message
-      </label>
-
-      <textarea
-        id="message"
-        rows="12"
-        placeholder="Hello {{name}}..."
-      ></textarea>
-
-      <p class="hint">
-        Available variables:
-        <code>{{name}}</code>
-        and
-        <code>{{company}}</code>
-      </p>
-
-      <div class="actions">
-
-        <button
-          id="startBtn"
-          class="primary"
-        >
-          Start Campaign
-        </button>
-
-        <button
-          id="pauseBtn"
-          class="secondary"
-        >
-          Pause
-        </button>
-
-        <button
-          id="stopBtn"
-          class="danger"
-        >
-          Stop
-        </button>
-
-      </div>
-
-      <p id="campaignResult"></p>
-
-    </section>
-
-    <section class="panel">
-
-      <div class="section-header">
-
         <div>
-          <h2>Leads</h2>
-          <p class="muted">
-            Your imported businesses.
+          <h2
+            style="
+              font-size: 23px;
+              letter-spacing: -0.7px;
+            "
+          >
+            Leads
+          </h2>
+
+          <p class="text-muted">
+            Manage and organize your prospects.
           </p>
         </div>
 
         <button
-          onclick="loadLeads()"
-          class="secondary"
+          class="btn btn-primary"
+          id="leadsImportBtn"
+          type="button"
         >
-          Refresh
+          ↑ Import CSV
         </button>
 
       </div>
 
-      <div class="table-wrapper">
 
-        <table>
+      <div class="card table-card">
 
-          <thead>
-            <tr>
-              <th>Company</th>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Status</th>
-              <th>Delete</th>
-            </tr>
-          </thead>
+        <div class="card-header">
 
-          <tbody id="leadTable"></tbody>
+          <div>
+            <div class="card-title">
+              Lead Database
+            </div>
 
-        </table>
+            <div class="card-subtitle">
+              Search, filter and manage your leads
+            </div>
+          </div>
+
+        </div>
+
+        <div class="card-body">
+
+          <div class="toolbar">
+
+            <div class="toolbar-left">
+
+              <div class="search-box">
+
+                <span class="search-icon">
+                  ⌕
+                </span>
+
+                <input
+                  class="input"
+                  id="leadSearch"
+                  type="search"
+                  placeholder="Search name, email or company..."
+                />
+
+              </div>
+
+              <select
+                class="select"
+                id="statusFilter"
+                style="width: 140px;"
+              >
+                <option value="">
+                  All status
+                </option>
+
+                <option value="pending">
+                  Pending
+                </option>
+
+                <option value="sending">
+                  Sending
+                </option>
+
+                <option value="sent">
+                  Sent
+                </option>
+
+                <option value="failed">
+                  Failed
+                </option>
+
+                <option value="replied">
+                  Replied
+                </option>
+
+                <option value="unsubscribed">
+                  Unsubscribed
+                </option>
+
+              </select>
+
+            </div>
+
+
+            <div class="toolbar-right">
+
+              <button
+                class="btn btn-sm"
+                id="bulkRetryBtn"
+                type="button"
+              >
+                Retry
+              </button>
+
+              <button
+                class="btn btn-sm"
+                id="bulkUnsubscribeBtn"
+                type="button"
+              >
+                Unsubscribe
+              </button>
+
+              <button
+                class="btn btn-danger btn-sm"
+                id="bulkDeleteBtn"
+                type="button"
+              >
+                Delete
+              </button>
+
+            </div>
+
+          </div>
+
+
+          <div class="table-wrapper">
+
+            <table>
+
+              <thead>
+
+                <tr>
+
+                  <th>
+                    <input
+                      type="checkbox"
+                      id="selectAllLeads"
+                    />
+                  </th>
+
+                  <th>
+                    Lead
+                  </th>
+
+                  <th>
+                    Company
+                  </th>
+
+                  <th>
+                    Status
+                  </th>
+
+                  <th>
+                    Last Attempt
+                  </th>
+
+                  <th>
+                    Actions
+                  </th>
+
+                </tr>
+
+              </thead>
+
+              <tbody
+                id="leadsTableBody"
+              >
+
+                <tr>
+
+                  <td
+                    colspan="6"
+                    style="
+                      text-align: center;
+                      padding: 45px;
+                    "
+                  >
+                    <div class="spinner"></div>
+                  </td>
+
+                </tr>
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+        </div>
+
+
+        <div class="pagination">
+
+          <div
+            class="pagination-info"
+            id="paginationInfo"
+          >
+            Showing 0 leads
+          </div>
+
+          <div class="pagination-buttons">
+
+            <button
+              class="btn btn-sm"
+              id="prevPage"
+              type="button"
+            >
+              ←
+            </button>
+
+            <button
+              class="btn btn-sm"
+              id="nextPage"
+              type="button"
+            >
+              →
+            </button>
+
+          </div>
+
+        </div>
 
       </div>
 
     </section>
 
-  </main>
 
-  <script src="/app.js"></script>
+    <!-- =================================================
+         CAMPAIGNS SECTION
+         ================================================= -->
 
-</body>
+    <section
+      id="campaignsSection"
+      class="page-section hidden"
+    >
+
+      <div
+        class="flex justify-between items-center"
+        style="
+          margin-bottom: 20px;
+          gap: 12px;
+          flex-wrap: wrap;
+        "
+      >
+
+        <div>
+
+          <h2
+            style="
+              font-size: 23px;
+              letter-spacing: -0.7px;
+            "
+          >
+            Campaigns
+          </h2>
+
+          <p class="text-muted">
+            Create and monitor outreach campaigns.
+          </p>
+
+        </div>
+
+        <button
+          class="btn btn-primary"
+          id="campaignsNewBtn"
+          type="button"
+        >
+          + New Campaign
+        </button>
+
+      </div>
+
+
+      <!-- CAMPAIGN CREATOR -->
+
+      <div
+        class="card"
+        id="campaignCreator"
+      >
+
+        <div class="card-header">
+
+          <div>
+
+            <div class="card-title">
+              Create Campaign
+            </div>
+
+            <div class="card-subtitle">
+              Use {{name}}, {{company}} and {{email}}
+              for personalization.
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="card-body">
+
+          <form id="campaignForm">
+
+            <div class="form-group">
+
+              <label
+                class="form-label"
+                for="campaignSubject"
+              >
+                Email Subject
+              </label>
+
+              <input
+                class="input"
+                id="campaignSubject"
+                type="text"
+                placeholder="Quick idea for {{company}}"
+                required
+              />
+
+            </div>
+
+
+            <div class="form-group">
+
+              <label
+                class="form-label"
+                for="campaignMessage"
+              >
+                Email Message
+              </label>
+
+              <textarea
+                class="textarea"
+                id="campaignMessage"
+                placeholder="Hi {{name}},
+
+I came across {{company}} and wanted to reach out...
+
+Best,
+Faith"
+required
+></textarea>
+
+            </div>
+
+
+            <div
+              class="flex justify-between items-center"
+              style="
+                gap: 10px;
+                flex-wrap: wrap;
+              "
+            >
+
+              <div class="text-muted">
+                <span id="pendingCountHint">
+                  0
+                </span>
+                pending leads will be targeted.
+              </div>
+
+              <button
+                class="btn btn-primary"
+                type="submit"
+                id="startCampaignBtn"
+              >
+                Start Campaign
+              </button>
+
+            </div>
+
+          </form>
+
+        </div>
+
+      </div>
+
+
+      <!-- CAMPAIGN HISTORY -->
+
+      <div
+        class="card"
+        style="margin-top: 18px;"
+      >
+
+        <div class="card-header">
+
+          <div>
+
+            <div class="card-title">
+              Campaign History
+            </div>
+
+            <div class="card-subtitle">
+              Previous outreach activity
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="card-body">
+
+          <div
+            class="history-list"
+            id="campaignHistory"
+          >
+
+            <div class="empty-state">
+              <div class="spinner"></div>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- =================================================
+         IMPORT SECTION
+         ================================================= -->
+
+    <section
+      id="importSection"
+      class="page-section hidden"
+    >
+
+      <div style="margin-bottom: 20px;">
+
+        <h2
+          style="
+            font-size: 23px;
+            letter-spacing: -0.7px;
+          "
+        >
+          Import Leads
+        </h2>
+
+        <p class="text-muted">
+          Upload a CSV file containing your prospects.
+        </p>
+
+      </div>
+
+
+      <div class="card">
+
+        <div class="card-header">
+
+          <div>
+
+            <div class="card-title">
+              CSV Import
+            </div>
+
+            <div class="card-subtitle">
+              Add multiple leads to your database.
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="card-body">
+
+          <form id="importForm">
+
+            <label
+              class="upload-area"
+              for="csvFile"
+              id="uploadArea"
+            >
+
+              <div class="upload-icon">
+                ↑
+              </div>
+
+              <div
+                class="upload-title"
+                id="uploadTitle"
+              >
+                Click to choose a CSV file
+              </div>
+
+              <div
+                class="upload-description"
+                id="uploadDescription"
+              >
+                Maximum file size: 2MB
+              </div>
+
+            </label>
+
+            <input
+              type="file"
+              id="csvFile"
+              accept=".csv,text/csv"
+              hidden
+            />
+
+
+            <div
+              class="divider"
+            ></div>
+
+
+            <div
+              class="flex justify-between items-center"
+              style="
+                gap: 10px;
+                flex-wrap: wrap;
+              "
+            >
+
+              <div class="text-muted">
+                Expected columns:
+                name, email, company
+              </div>
+
+              <button
+                class="btn btn-primary"
+                type="submit"
+                id="importBtn"
+              >
+                Import Leads
+              </button>
+
+            </div>
+
+          </form>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- =================================================
+         TEST EMAIL
+         ================================================= -->
+
+    <section
+      id="test-emailSection"
+      class="page-section hidden"
+    >
+
+      <div style="margin-bottom: 20px;">
+
+        <h2
+          style="
+            font-size: 23px;
+            letter-spacing: -0.7px;
+          "
+        >
+          Test Email
+        </h2>
+
+        <p class="text-muted">
+          Verify your SMTP configuration before running
+          a campaign.
+        </p>
+
+      </div>
+
+
+      <div class="dashboard-grid">
+
+        <div class="card">
+
+          <div class="card-header">
+
+            <div>
+
+              <div class="card-title">
+                Send Test Email
+              </div>
+
+              <div class="card-subtitle">
+                Send a real test message through your
+                configured SMTP server.
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="card-body">
+
+            <form id="testEmailForm">
+
+              <div class="form-group">
+
+                <label
+                  class="form-label"
+                  for="testRecipient"
+                >
+                  Recipient
+                </label>
+
+                <input
+                  class="input"
+                  id="testRecipient"
+                  type="email"
+                  placeholder="your-email@example.com"
+                  required
+                />
+
+              </div>
+
+
+              <div class="form-group">
+
+                <label
+                  class="form-label"
+                  for="testSubject"
+                >
+                  Subject
+                </label>
+
+                <input
+                  class="input"
+                  id="testSubject"
+                  type="text"
+                  value="CWF Lead Outreach Test"
+                  required
+                />
+
+              </div>
+
+
+              <div class="form-group">
+
+                <label
+                  class="form-label"
+                  for="testMessage"
+                >
+                  Message
+                </label>
+
+                <textarea
+                  class="textarea"
+                  id="testMessage"
+                  required
+                >This is a test email from CWF Lead Outreach.</textarea>
+
+              </div>
+
+
+              <button
+                class="btn btn-primary"
+                type="submit"
+                id="sendTestBtn"
+              >
+                Send Test Email
+              </button>
+
+            </form>
+
+          </div>
+
+        </div>
+
+
+        <div class="card">
+
+          <div class="card-header">
+
+            <div>
+
+              <div class="card-title">
+                SMTP Status
+              </div>
+
+              <div class="card-subtitle">
+                Current mail configuration
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="card-body">
+
+            <div
+              id="smtpStatus"
+              class="empty-state"
+              style="min-height: 180px;"
+            >
+
+              <div class="spinner"></div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- =================================================
+         SYSTEM SECTION
+         ================================================= -->
+
+    <section
+      id="settingsSection"
+      class="page-section hidden"
+    >
+
+      <div style="margin-bottom: 20px;">
+
+        <h2
+          style="
+            font-size: 23px;
+            letter-spacing: -0.7px;
+          "
+        >
+          System
+        </h2>
+
+        <p class="text-muted">
+          Monitor the outreach system and mail service.
+        </p>
+
+      </div>
+
+
+      <div class="dashboard-grid">
+
+        <div class="card">
+
+          <div class="card-header">
+
+            <div>
+
+              <div class="card-title">
+                Mail Service
+              </div>
+
+              <div class="card-subtitle">
+                SMTP connection information
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="card-body">
+
+            <div id="systemMailerStatus">
+
+              <div class="empty-state">
+                <div class="spinner"></div>
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+
+        <div class="card">
+
+          <div class="card-header">
+
+            <div>
+
+              <div class="card-title">
+                Campaign Engine
+              </div>
+
+              <div class="card-subtitle">
+                Vercel-safe batch processing
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="card-body">
+
+            <div class="flex justify-between">
+
+              <span class="text-muted">
+                Batch size
+              </span>
+
+              <strong>
+                5
+              </strong>
+
+            </div>
+
+            <div
+              class="flex justify-between"
+              style="margin-top: 12px;"
+            >
+
+              <span class="text-muted">
+                Processing
+              </span>
+
+              <span class="badge badge-sent">
+                Serverless
+              </span>
+
+            </div>
+
+            <div
+              class="flex justify-between"
+              style="margin-top: 12px;"
+            >
+
+              <span class="text-muted">
+                Status
+              </span>
+
+              <span class="badge badge-sending">
+                Ready
+              </span>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+  </div>
+
+</main>
+
+  </div>  <!-- =======================================================
+       IMPORT MODAL
+       ======================================================= -->  <div
+    class="modal-backdrop"
+    id="importModal"
+  ><div class="modal">
+
+  <div class="modal-header">
+
+    <div class="modal-title">
+      Import Leads
+    </div>
+
+    <button
+      class="modal-close"
+      data-close="importModal"
+      type="button"
+    >
+      ×
+    </button>
+
+  </div>
+
+  <div class="modal-body">
+
+    <form id="modalImportForm">
+
+      <label
+        class="upload-area"
+        for="modalCsvFile"
+      >
+
+        <div class="upload-icon">
+          ↑
+        </div>
+
+        <div class="upload-title">
+          Select CSV
+        </div>
+
+        <div class="upload-description">
+          name, email and company columns
+        </div>
+
+      </label>
+
+      <input
+        type="file"
+        id="modalCsvFile"
+        accept=".csv,text/csv"
+        hidden
+      />
+
+      <div
+        id="modalFileName"
+        class="text-muted"
+        style="
+          margin-top: 10px;
+          text-align: center;
+        "
+      >
+        No file selected
+      </div>
+
+    </form>
+
+  </div>
+
+  <div class="modal-footer">
+
+    <button
+      class="btn"
+      data-close="importModal"
+      type="button"
+    >
+      Cancel
+    </button>
+
+    <button
+      class="btn btn-primary"
+      id="modalImportBtn"
+      type="button"
+    >
+      Import
+    </button>
+
+  </div>
+
+</div>
+
+  </div>  <!-- =======================================================
+       LEAD DETAILS MODAL
+       ======================================================= -->  <div
+    class="modal-backdrop"
+    id="leadModal"
+  ><div class="modal">
+
+  <div class="modal-header">
+
+    <div class="modal-title">
+      Lead Details
+    </div>
+
+    <button
+      class="modal-close"
+      data-close="leadModal"
+      type="button"
+    >
+      ×
+    </button>
+
+  </div>
+
+  <div
+    class="modal-body"
+    id="leadModalBody"
+  >
+    Loading...
+  </div>
+
+</div>
+
+  </div>  <!-- =======================================================
+       CONFIRM MODAL
+       ======================================================= -->  <div
+    class="modal-backdrop"
+    id="confirmModal"
+  ><div
+  class="modal"
+  style="max-width: 420px;"
+>
+
+  <div class="modal-header">
+
+    <div class="modal-title">
+      Confirm Action
+    </div>
+
+    <button
+      class="modal-close"
+      data-close="confirmModal"
+      type="button"
+    >
+      ×
+    </button>
+
+  </div>
+
+  <div class="modal-body">
+
+    <p
+      id="confirmMessage"
+      class="text-soft"
+    >
+      Are you sure?
+    </p>
+
+  </div>
+
+  <div class="modal-footer">
+
+    <button
+      class="btn"
+      data-close="confirmModal"
+      type="button"
+    >
+      Cancel
+    </button>
+
+    <button
+      class="btn btn-danger"
+      id="confirmActionBtn"
+      type="button"
+    >
+      Confirm
+    </button>
+
+  </div>
+
+</div>
+
+  </div>  <!-- =======================================================
+       TOAST CONTAINER
+       ======================================================= -->  <div
+    class="toast-container"
+    id="toastContainer"
+  ></div>  <!-- =======================================================
+       APP SCRIPT
+       ======================================================= -->  <script src="/app.js"></script></body>
 </html>
