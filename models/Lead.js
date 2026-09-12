@@ -25,9 +25,29 @@ const leadSchema = new mongoose.Schema(
       type: String,
       enum: ["pending", "sending", "sent", "failed", "replied", "unsubscribed"],
       default: "pending",
+      index: true,
     },
 
-    sentAt: Date,
+    sentAt: {
+      type: Date,
+      default: null,
+    },
+
+    lastAttemptAt: {
+      type: Date,
+      default: null,
+    },
+
+    repliedAt: {
+      type: Date,
+      default: null,
+    },
+
+    retryCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
 
     lastError: {
       type: String,
@@ -40,5 +60,8 @@ const leadSchema = new mongoose.Schema(
 );
 
 leadSchema.index({ email: 1 }, { unique: true });
+leadSchema.index({ status: 1, createdAt: -1 });
+leadSchema.index({ company: 1 });
+leadSchema.index({ name: 1 });
 
 module.exports = mongoose.model("Lead", leadSchema);
