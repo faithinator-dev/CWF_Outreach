@@ -1977,3 +1977,30 @@ tbody tr:last-child td {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =========================================================
+   PAGE SECTION SWITCHING
+   ========================================================= */
+
+.page-section {
+  display: none;
+  width: 100%;
+  animation: sectionIn 180ms ease;
+}
+
+.page-section.active {
+  display: block;
+}
+
+@keyframes sectionIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+

@@ -1,16 +1,29 @@
+"use strict";
+
 require("dotenv").config();
 
 const express = require("express");
 const mongoose = require("mongoose");
 const path = require("path");
 
-const leadsRoutes = require("./routes/leads");
+const leadRoutes = require("./routes/leads");
 const campaignRoutes = require("./routes/campaign");
-const { verifyMailer } = require("./services/mailer");
 
 const app = express();
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT || 3000);
+
+const MONGO_URI =
+  process.env.MONGO_URI || "mongodb://127.0.0.1:27017/cwf_outreach";
+
+/*
+|--------------------------------------------------------------------------
+| EJS
+|--------------------------------------------------------------------------
+*/
+
+app.set("view engine", "ejs");
+app.set("views", path.join(__dirname, "views"));
 
 /*
 |--------------------------------------------------------------------------
@@ -27,7 +40,69 @@ app.use(
   }),
 );
 
+/*
+|--------------------------------------------------------------------------
+| Request logger
+|--------------------------------------------------------------------------
+*/
+
+app.use((req, res, next) => {
+  const started = Date.now();
+
+  res.on("finish", () => {
+    const duration = Date.now() - started;
+
+    console.log(
+      `${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`,
+    );
+  });
+
+  next();
+});
+
+/*
+|--------------------------------------------------------------------------
+| Static files
+|--------------------------------------------------------------------------
+*/
+
 app.use(express.static(path.join(__dirname, "public")));
+
+/*
+|--------------------------------------------------------------------------
+| Dashboard
+|--------------------------------------------------------------------------
+*/
+
+app.get("/", async (req, res) => {
+  try {
+    res.render("index", {
+      title: "CWF Outreach",
+      appName: "CWF Outreach",
+      version: "V1.5",
+    });
+  } catch (error) {
+    console.error("Dashboard render error:", error);
+
+    res.status(500).send("Unable to load dashboard.");
+  }
+});
+
+/*
+|--------------------------------------------------------------------------
+| Health
+|--------------------------------------------------------------------------
+*/
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    ok: true,
+    message: "CWF Outreach API is running.",
+    database:
+      mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+    timestamp: new Date().toISOString(),
+  });
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -35,124 +110,151 @@ app.use(express.static(path.join(__dirname, "public")));
 |--------------------------------------------------------------------------
 */
 
-app.use("/api/leads", leadsRoutes);
+app.use("/api/leads", leadRoutes);
 
 app.use("/api/campaign", campaignRoutes);
 
 /*
 |--------------------------------------------------------------------------
-| Health check
+| Unknown API route
 |--------------------------------------------------------------------------
 */
 
-app.get("/api/health", async (req, res) => {
-  const mongoConnected = mongoose.connection.readyState === 1;
-
-  res.json({
-    ok: true,
-
-    message: "CWF Outreach API is running.",
-
-    database: mongoConnected ? "connected" : "disconnected",
-
-    uptime: process.uptime(),
-
-    timestamp: new Date().toISOString(),
+app.use("/api", (req, res) => {
+  res.status(404).json({
+    ok: false,
+    message: "API endpoint not found.",
+    path: req.originalUrl,
   });
 });
 
 /*
 |--------------------------------------------------------------------------
-| Frontend fallback
+| Unknown page
 |--------------------------------------------------------------------------
 */
 
-app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+app.use((req, res) => {
+  res.status(404).render("index", {
+    title: "CWF Outreach",
+    appName: "CWF Outreach",
+    version: "V1.5",
+    notFound: true,
+  });
 });
 
 /*
 |--------------------------------------------------------------------------
-| MongoDB connection
+| Error handler
 |--------------------------------------------------------------------------
 */
 
-let mongoConnectionPromise = null;
+app.use((error, req, res, next) => {
+  console.error("Server error:", error);
+
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  if (req.originalUrl.startsWith("/api")) {
+    return res.status(error.status || 500).json({
+      ok: false,
+      message: error.message || "Internal server error.",
+    });
+  }
+
+  res.status(error.status || 500).render("index", {
+    title: "CWF Outreach",
+    appName: "CWF Outreach",
+    version: "V1.5",
+    serverError: error.message || "Internal server error.",
+  });
+});
+
+/*
+|--------------------------------------------------------------------------
+| MongoDB
+|--------------------------------------------------------------------------
+*/
 
 async function connectDatabase() {
-  if (mongoose.connection.readyState === 1) {
-    return mongoose.connection;
-  }
-
-  if (!process.env.MONGO_URI) {
-    throw new Error("MONGO_URI is not configured.");
-  }
-
-  if (!mongoConnectionPromise) {
-    mongoConnectionPromise = mongoose.connect(process.env.MONGO_URI);
-  }
-
   try {
-    await mongoConnectionPromise;
+    console.log("Connecting to MongoDB...");
 
-    console.log("MongoDB connected.");
+    await mongoose.connect(MONGO_URI);
 
-    return mongoose.connection;
+    console.log("MongoDB connected successfully.");
   } catch (error) {
-    mongoConnectionPromise = null;
-    throw error;
+    console.error("MongoDB connection failed:", error.message);
+
+    console.error("Check MONGO_URI and make sure MongoDB is running.");
   }
 }
 
 /*
 |--------------------------------------------------------------------------
-| Startup
+| MongoDB events
+|--------------------------------------------------------------------------
+*/
+
+mongoose.connection.on("connected", () => {
+  console.log("MongoDB connection established.");
+});
+
+mongoose.connection.on("error", (error) => {
+  console.error("MongoDB error:", error.message);
+});
+
+mongoose.connection.on("disconnected", () => {
+  console.log("MongoDB disconnected.");
+});
+
+/*
+|--------------------------------------------------------------------------
+| Start
 |--------------------------------------------------------------------------
 */
 
 async function startServer() {
+  await connectDatabase();
+
+  app.listen(PORT, () => {
+    console.log("");
+    console.log("======================================");
+    console.log("       CWF LEAD OUTREACH V1.5");
+    console.log("======================================");
+    console.log(`Dashboard: http://localhost:${PORT}`);
+    console.log(`Health:    http://localhost:${PORT}/api/health`);
+    console.log("View:      EJS");
+    console.log("======================================");
+    console.log("");
+  });
+}
+
+startServer();
+
+/*
+|--------------------------------------------------------------------------
+| Graceful shutdown
+|--------------------------------------------------------------------------
+*/
+
+async function shutdown(signal) {
+  console.log(`\n${signal} received.`);
+
   try {
-    await connectDatabase();
+    await mongoose.connection.close();
 
-    try {
-      await verifyMailer();
+    console.log("MongoDB connection closed.");
 
-      console.log("SMTP connection verified.");
-    } catch (error) {
-      console.warn("SMTP verification failed:", error.message);
-
-      console.warn(
-        "Lead management will still work, but email sending is unavailable.",
-      );
-    }
-
-    app.listen(PORT, () => {
-      console.log(`CWF Outreach running on http://localhost:${PORT}`);
-    });
+    process.exit(0);
   } catch (error) {
-    console.error("Startup failed:", error);
+    console.error("Shutdown error:", error.message);
 
     process.exit(1);
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Local development
-|--------------------------------------------------------------------------
-*/
+process.on("SIGINT", () => shutdown("SIGINT"));
 
-if (require.main === module) {
-  startServer();
-}
-
-/*
-|--------------------------------------------------------------------------
-| Export
-|--------------------------------------------------------------------------
-*/
-
-module.exports = {
-  app,
-  connectDatabase,
-};
+process.on("SIGTERM", () => shutdown("SIGTERM"));

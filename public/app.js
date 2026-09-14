@@ -1,58 +1,58 @@
-/*
-|--------------------------------------------------------------------------
-| CWF OUTREACH V1.5
-| Frontend Controller
-|--------------------------------------------------------------------------
-*/
-
 "use strict";
 
 /*
-|--------------------------------------------------------------------------
-| State
-|--------------------------------------------------------------------------
+=========================================================
+CWF LEAD OUTREACH — V1.5
+Production Dashboard Frontend
+=========================================================
 */
 
+document.addEventListener("DOMContentLoaded", () => {
+  init();
+});
+
+/* =========================================================
+   STATE
+   ========================================================= */
+
 const state = {
-  currentSection: "overview",
+  currentSection: "dashboard",
 
   leads: [],
   selectedLeads: new Set(),
 
   page: 1,
-  limit: 15,
+  limit: 10,
 
   search: "",
   status: "",
 
   totalPages: 1,
+  totalLeads: 0,
 
   campaign: null,
 
   refreshTimer: null,
+
+  loading: false,
 };
 
-/*
-|--------------------------------------------------------------------------
-| DOM Helpers
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   HELPERS
+   ========================================================= */
 
-const $ = (selector) => document.querySelector(selector);
+const $ = (selector, parent = document) => parent.querySelector(selector);
 
-const $$ = (selector) => document.querySelectorAll(selector);
+const $$ = (selector, parent = document) =>
+  Array.from(parent.querySelectorAll(selector));
 
-function escapeHTML(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
-function formatNumber(number) {
-  return Number(number || 0).toLocaleString();
+function escapeHTML(value = "") {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
 
 function formatDate(date) {
@@ -64,60 +64,59 @@ function formatDate(date) {
     return "—";
   }
 
-  return parsed.toLocaleString([], {
-    dateStyle: "medium",
-    timeStyle: "short",
+  return parsed.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
-function capitalize(value) {
-  if (!value) return "";
+function formatDateTime(date) {
+  if (!date) return "—";
 
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return "—";
+  }
+
+  return parsed.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
-/*
-|--------------------------------------------------------------------------
-| Toast
-|--------------------------------------------------------------------------
-*/
+function setText(selector, value) {
+  const element = $(selector);
 
-function showToast(message, type = "success") {
-  const toast = $("#toast");
-  const toastMessage = $("#toastMessage");
-
-  if (!toast || !toastMessage) return;
-
-  toastMessage.textContent = message;
-
-  toast.classList.remove("hidden", "success", "error", "warning");
-
-  toast.classList.add(type);
-
-  clearTimeout(showToast.timer);
-
-  showToast.timer = setTimeout(() => {
-    toast.classList.add("hidden");
-  }, 3500);
+  if (element) {
+    element.textContent = value ?? "";
+  }
 }
 
-/*
-|--------------------------------------------------------------------------
-| API
-|--------------------------------------------------------------------------
-*/
+function setWidth(selector, percentage) {
+  const element = $(selector);
 
-async function apiRequest(url, options = {}) {
+  if (element) {
+    element.style.width = `${Math.max(
+      0,
+      Math.min(100, Number(percentage) || 0),
+    )}%`;
+  }
+}
+
+async function api(url, options = {}) {
   const response = await fetch(url, {
     ...options,
-
     headers: {
       ...(options.body instanceof FormData
         ? {}
         : {
             "Content-Type": "application/json",
           }),
-
       ...(options.headers || {}),
     },
   });
@@ -127,148 +126,430 @@ async function apiRequest(url, options = {}) {
   try {
     data = await response.json();
   } catch {
-    data = {};
+    data = null;
   }
 
   if (!response.ok) {
     throw new Error(
-      data.message || data.error || `Request failed (${response.status})`,
+      data?.message ||
+        data?.error ||
+        `Request failed with status ${response.status}`,
     );
   }
 
   return data;
 }
 
-/*
-|--------------------------------------------------------------------------
-| Navigation
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   TOAST
+   ========================================================= */
+
+function showToast(message, type = "success", title = null) {
+  const container = $("#toastContainer");
+
+  if (!container) return;
+
+  const toast = document.createElement("div");
+
+  toast.className = `toast ${type}`;
+
+  const icons = {
+    success: "✓",
+    error: "!",
+    warning: "!",
+    info: "i",
+  };
+
+  toast.innerHTML = `
+    <div class="toast-icon">
+      ${icons[type] || "i"}
+    </div>
+
+    <div>
+      <div class="toast-title">
+        ${escapeHTML(
+          title ||
+            (type === "error"
+              ? "Error"
+              : type === "warning"
+                ? "Warning"
+                : "Success"),
+        )}
+      </div>
+
+      <div class="toast-message">
+        ${escapeHTML(message)}
+      </div>
+    </div>
+  `;
+
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transform = "translateX(15px)";
+
+    setTimeout(() => {
+      toast.remove();
+    }, 220);
+  }, 4000);
+}
+
+/* =========================================================
+   NAVIGATION
+   ========================================================= */
+
+const sectionTitles = {
+  dashboard: ["Dashboard", "Manage your leads and outreach campaigns."],
+
+  leads: ["Leads", "Search and manage your outreach contacts."],
+
+  campaigns: ["Campaigns", "Create and manage personalized outreach."],
+
+  history: ["History", "Review previous campaigns."],
+
+  import: ["Import Leads", "Upload contacts into your lead database."],
+
+  "test-email": ["Test Email", "Verify your email delivery configuration."],
+
+  settings: ["System", "Monitor your application status."],
+};
 
 function switchSection(section) {
   if (!section) return;
 
-  state.currentSection = section;
-
-  $$(".page-section").forEach((element) => {
-    element.classList.remove("active");
-  });
-
-  const target = $(`#section-${section}`);
-
-  if (target) {
-    target.classList.add("active");
-  }
-
-  $$(".nav-item").forEach((button) => {
-    button.classList.toggle("active", button.dataset.section === section);
-  });
-
-  const titles = {
-    overview: ["Overview", "Manage your leads and outreach campaigns."],
-
-    leads: ["Leads", "Search and manage your outreach contacts."],
-
-    campaign: ["Campaign", "Create and manage personalized outreach."],
-
-    history: ["History", "Review previous campaigns."],
+  const sectionIds = {
+    dashboard: "dashboardSection",
+    leads: "leadsSection",
+    campaigns: "campaignsSection",
+    import: "importSection",
+    "test-email": "test-emailSection",
+    settings: "settingsSection",
   };
 
-  const title = titles[section] || titles.overview;
+  const target = document.getElementById(sectionIds[section]);
 
-  $("#pageTitle").textContent = title[0];
+  if (!target) {
+    console.warn(`CWF: Section not found: ${section}`);
 
-  $("#pageSubtitle").textContent = title[1];
+    return;
+  }
+
+  state.currentSection = section;
+
+  /*
+  ---------------------------------------------------------
+  Hide every section
+  ---------------------------------------------------------
+  */
+
+  $$(".page-section").forEach((page) => {
+    page.classList.remove("active");
+    page.classList.add("hidden");
+  });
+
+  /*
+  ---------------------------------------------------------
+  Show selected section
+  ---------------------------------------------------------
+  */
+
+  target.classList.add("active");
+  target.classList.remove("hidden");
+
+  /*
+  ---------------------------------------------------------
+  Update navigation
+  ---------------------------------------------------------
+  */
+
+  $$(".nav-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.section === section);
+  });
+
+  /*
+  ---------------------------------------------------------
+  Update page title
+  ---------------------------------------------------------
+  */
+
+  const title = sectionTitles[section] || sectionTitles.overview;
+
+  setText("#pageTitle", title[0]);
+  setText("#pageSubtitle", title[1]);
+
+  /*
+  ---------------------------------------------------------
+  Load section data
+  ---------------------------------------------------------
+  */
+
+  if (section === "dashboard") {
+    loadStats();
+    loadRecentLeads();
+    loadCampaignStatus();
+  }
 
   if (section === "leads") {
     loadLeads();
+  }
+
+  if (section === "campaigns") {
+    loadCampaignStatus();
+    updatePendingCount();
   }
 
   if (section === "history") {
     loadCampaignHistory();
   }
 
-  if (section === "campaign") {
-    loadCampaignStatus();
-    updatePendingCount();
+  if (section === "test-email") {
+    loadSMTPStatus();
+  }
+
+  if (section === "settings") {
+    checkHealth();
+    loadSMTPStatus();
   }
 
   /*
-  |--------------------------------------------------------------------------
-  | Close mobile sidebar
-  |--------------------------------------------------------------------------
+  ---------------------------------------------------------
+  Close mobile sidebar
+  ---------------------------------------------------------
   */
 
   $("#sidebar")?.classList.remove("open");
+  $("#mobileOverlay")?.classList.remove("active");
+
+  /*
+  ---------------------------------------------------------
+  Scroll to top
+  ---------------------------------------------------------
+  */
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth",
+  });
 }
 
-/*
-|--------------------------------------------------------------------------
-| Navigation listeners
-|--------------------------------------------------------------------------
-*/
+window.switchSection = switchSection;
 
-$$("[data-section]").forEach((element) => {
-  element.addEventListener("click", () => {
-    switchSection(element.dataset.section);
+/* =========================================================
+   NAVIGATION EVENTS
+   ========================================================= */
+
+function setupNavigation() {
+  /*
+  Use event delegation so sidebar buttons,
+  hero buttons and quick actions all work.
+  */
+
+  document.addEventListener("click", (event) => {
+    const sectionButton = event.target.closest("[data-section]");
+
+    if (sectionButton) {
+      event.preventDefault();
+
+      const section = sectionButton.dataset.section;
+
+      if (section) {
+        switchSection(section);
+      }
+
+      return;
+    }
+
+    /*
+    -------------------------------------------------------
+    Modal close
+    -------------------------------------------------------
+    */
+
+    const closeButton = event.target.closest("[data-close-modal]");
+
+    if (closeButton) {
+      closeModal(closeButton.dataset.closeModal);
+    }
   });
-});
+}
 
-/*
-|--------------------------------------------------------------------------
-| Mobile menu
-|--------------------------------------------------------------------------
-*/
+function setupPublicPageActions() {
+  const sectionActions = {
+    heroCampaignBtn: "campaigns",
+    emptyCampaignBtn: "campaigns",
+    campaignsNewBtn: "campaigns",
+    quickCampaignBtn: "campaigns",
+    heroImportBtn: "import",
+    quickImport: "import",
+    leadsImportBtn: "import",
+    quickTestEmail: "test-email",
+    quickViewLeads: "leads",
+    viewAllLeadsBtn: "leads",
+    quickHistory: "campaigns",
+  };
 
-$("#mobileMenu")?.addEventListener("click", () => {
-  $("#sidebar")?.classList.toggle("open");
-});
+  Object.entries(sectionActions).forEach(([id, section]) => {
+    document.getElementById(id)?.addEventListener("click", () => {
+      switchSection(section);
+    });
+  });
 
-/*
-|--------------------------------------------------------------------------
-| Stats
-|--------------------------------------------------------------------------
-*/
+  $("#refreshBtn")?.addEventListener("click", refreshAll);
+}
+
+/* =========================================================
+   MOBILE MENU
+   ========================================================= */
+
+function setupMobileMenu() {
+  const menu = $("#mobileMenu");
+  const sidebar = $("#sidebar");
+  const overlay = $("#mobileOverlay");
+
+  if (menu) {
+    menu.addEventListener("click", () => {
+      sidebar?.classList.add("open");
+      overlay?.classList.add("active");
+    });
+  }
+
+  if (overlay) {
+    overlay.addEventListener("click", () => {
+      sidebar?.classList.remove("open");
+      overlay.classList.remove("active");
+    });
+  }
+}
+
+/* =========================================================
+   STATS
+   ========================================================= */
 
 async function loadStats() {
   try {
-    const data = await apiRequest("/api/leads/stats");
+    const data = await api("/api/leads/stats");
 
-    const stats = data.stats || data;
+    const stats = data?.stats || data || {};
 
-    $("#statTotal").textContent = formatNumber(stats.total);
+    setText("#statTotal", stats.total ?? stats.count ?? 0);
 
-    $("#statPending").textContent = formatNumber(stats.pending);
+    setText("#statPending", stats.pending ?? 0);
 
-    $("#statSent").textContent = formatNumber(stats.sent);
+    setText("#statSent", stats.sent ?? 0);
 
-    $("#statFailed").textContent = formatNumber(stats.failed);
-
-    $("#statReplies").textContent = formatNumber(stats.replied);
-
-    $("#statUnsubscribed").textContent = formatNumber(stats.unsubscribed);
-
-    $("#campaignPendingCount").textContent = formatNumber(stats.pending);
+    setText("#statFailed", stats.failed ?? 0);
   } catch (error) {
     console.error("Stats error:", error);
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Leads
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   RECENT LEADS
+   ========================================================= */
+
+async function loadRecentLeads() {
+  const body = $("#recentLeadsBody");
+
+  if (!body) return;
+
+  try {
+    const data = await api("/api/leads?page=1&limit=5");
+
+    const leads = data?.leads || data?.data || [];
+
+    if (!leads.length) {
+      body.innerHTML = `
+        <tr>
+          <td colspan="4">
+            <div class="empty-state">
+              <div class="empty-icon">♙</div>
+
+              <div class="empty-title">
+                No leads yet
+              </div>
+
+              <div class="empty-text">
+                Import your first CSV to start building
+                your outreach database.
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+
+      return;
+    }
+
+    body.innerHTML = leads
+      .map(
+        (lead) => `
+        <tr>
+
+          <td>
+            <div class="lead-name">
+              ${escapeHTML(lead.name || "Unnamed Lead")}
+            </div>
+
+            <div class="lead-email">
+              ${escapeHTML(lead.email || "")}
+            </div>
+          </td>
+
+          <td>
+            ${escapeHTML(lead.company || "—")}
+          </td>
+
+          <td>
+            <span class="badge badge-${escapeHTML(lead.status || "pending")}">
+              ${escapeHTML(lead.status || "pending")}
+            </span>
+          </td>
+
+          <td>
+            ${formatDate(lead.createdAt)}
+          </td>
+
+        </tr>
+      `,
+      )
+      .join("");
+  } catch (error) {
+    console.error("Recent leads error:", error);
+
+    body.innerHTML = `
+      <tr>
+        <td colspan="4">
+          <div class="empty-state">
+            <div class="empty-title">
+              Unable to load leads
+            </div>
+
+            <div class="empty-text">
+              ${escapeHTML(error.message)}
+            </div>
+          </div>
+        </td>
+      </tr>
+    `;
+  }
+}
+
+/* =========================================================
+   LEADS
+   ========================================================= */
 
 async function loadLeads() {
-  const tbody = $("#leadsTableBody");
+  const body = $("#leadsBody");
 
-  if (!tbody) return;
+  if (!body) return;
 
-  tbody.innerHTML = `
+  body.innerHTML = `
     <tr>
-      <td colspan="7" class="empty-state">
-        Loading leads...
+      <td colspan="6">
+        <div class="empty-state">
+          <div class="spinner"></div>
+        </div>
       </td>
     </tr>
   `;
@@ -280,248 +561,200 @@ async function loadLeads() {
 
     params.set("limit", state.limit);
 
-    if (state.search.trim()) {
-      params.set("search", state.search.trim());
+    if (state.search) {
+      params.set("search", state.search);
     }
 
     if (state.status) {
       params.set("status", state.status);
     }
 
-    const data = await apiRequest(`/api/leads?${params.toString()}`);
+    const data = await api(`/api/leads?${params.toString()}`);
 
-    state.leads = data.leads || [];
+    state.leads = data?.leads || data?.data || [];
 
-    const pagination = data.pagination || {};
+    const pagination = data?.pagination || {};
 
-    state.totalPages = pagination.totalPages || 1;
+    state.totalLeads = pagination.total ?? data?.total ?? state.leads.length;
+
+    state.totalPages =
+      pagination.totalPages ??
+      Math.max(1, Math.ceil(state.totalLeads / state.limit));
 
     renderLeads();
 
-    renderPagination(pagination);
+    renderPagination();
   } catch (error) {
-    console.error("Lead loading error:", error);
+    console.error("Load leads error:", error);
 
-    tbody.innerHTML = `
+    body.innerHTML = `
       <tr>
-        <td colspan="7" class="empty-state error-state">
-          ${escapeHTML(error.message)}
+        <td colspan="6">
+          <div class="empty-state">
+
+            <div class="empty-title">
+              Failed to load leads
+            </div>
+
+            <div class="empty-text">
+              ${escapeHTML(error.message)}
+            </div>
+
+          </div>
         </td>
       </tr>
     `;
   }
 }
-
-/*
-|--------------------------------------------------------------------------
-| Render leads
-|--------------------------------------------------------------------------
-*/
 
 function renderLeads() {
-  const tbody = $("#leadsTableBody");
+  const body = $("#leadsBody");
 
-  if (!tbody) return;
+  if (!body) return;
 
   if (!state.leads.length) {
-    tbody.innerHTML = `
+    body.innerHTML = `
       <tr>
-        <td colspan="7" class="empty-state">
-          No leads found.
+        <td colspan="6">
+
+          <div class="empty-state">
+
+            <div class="empty-icon">
+              ♙
+            </div>
+
+            <div class="empty-title">
+              No leads found
+            </div>
+
+            <div class="empty-text">
+              Try changing your search or filter.
+            </div>
+
+          </div>
+
         </td>
       </tr>
     `;
 
-    updateBulkBar();
-
     return;
   }
 
-  tbody.innerHTML = state.leads
+  body.innerHTML = state.leads
     .map((lead) => {
-      const id = lead._id;
+      const selected = state.selectedLeads.has(lead._id);
 
-      const selected = state.selectedLeads.has(id);
-
-      const initials = getInitials(lead.name || lead.company || lead.email);
+      const status = lead.status || "pending";
 
       return `
-          <tr data-lead-id="${escapeHTML(id)}">
+        <tr>
 
-            <td class="check-column">
-              <input
-                type="checkbox"
-                class="lead-checkbox"
-                data-id="${escapeHTML(id)}"
-                ${selected ? "checked" : ""}
-              />
-            </td>
+          <td>
+            <input
+              type="checkbox"
+              class="lead-checkbox"
+              data-id="${escapeHTML(lead._id)}"
+              ${selected ? "checked" : ""}
+            />
+          </td>
 
-            <td>
+          <td>
 
-              <div class="lead-person">
+            <div class="lead-name">
+              ${escapeHTML(lead.name || "Unnamed Lead")}
+            </div>
 
-                <div class="lead-avatar">
-                  ${escapeHTML(initials)}
-                </div>
+            <div class="lead-email">
+              ${escapeHTML(lead.email || "")}
+            </div>
 
-                <div>
-                  <strong>
-                    ${escapeHTML(lead.name || "Unnamed lead")}
-                  </strong>
+          </td>
 
-                  <small>
-                    ${escapeHTML(
-                      lead.retryCount ? `${lead.retryCount} retry` : "Lead",
-                    )}
-                  </small>
-                </div>
+          <td>
+            ${escapeHTML(lead.company || "—")}
+          </td>
 
-              </div>
+          <td>
 
-            </td>
+            <span class="badge badge-${escapeHTML(status)}">
+              ${escapeHTML(status)}
+            </span>
 
-            <td>
-              ${escapeHTML(lead.company || "—")}
-            </td>
+          </td>
 
-            <td>
-              <span class="email-text">
-                ${escapeHTML(lead.email)}
-              </span>
-            </td>
+          <td>
+            ${formatDate(lead.createdAt)}
+          </td>
 
-            <td>
-              <span
-                class="status-badge status-${escapeHTML(lead.status)}"
+          <td>
+
+            <div class="actions">
+
+              ${
+                status === "failed"
+                  ? `
+                    <button
+                      type="button"
+                      class="action-btn"
+                      data-action="retry"
+                      data-id="${escapeHTML(lead._id)}"
+                      title="Retry"
+                    >
+                      ↻
+                    </button>
+                  `
+                  : ""
+              }
+
+              ${
+                status !== "unsubscribed"
+                  ? `
+                    <button
+                      type="button"
+                      class="action-btn"
+                      data-action="unsubscribe"
+                      data-id="${escapeHTML(lead._id)}"
+                      title="Unsubscribe"
+                    >
+                      ×
+                    </button>
+                  `
+                  : ""
+              }
+
+              <button
+                type="button"
+                class="action-btn danger"
+                data-action="delete"
+                data-id="${escapeHTML(lead._id)}"
+                title="Delete"
               >
-                ${escapeHTML(capitalize(lead.status))}
-              </span>
-            </td>
+                🗑
+              </button>
 
-            <td>
-              ${formatDate(lead.lastAttemptAt)}
-            </td>
+            </div>
 
-            <td>
+          </td>
 
-              <div class="row-actions">
-
-                ${
-                  lead.status !== "unsubscribed"
-                    ? `
-                      <button
-                        class="row-action unsubscribe-lead"
-                        data-id="${escapeHTML(id)}"
-                        title="Unsubscribe"
-                      >
-                        ⊘
-                      </button>
-                    `
-                    : ""
-                }
-
-                ${
-                  lead.status === "failed"
-                    ? `
-                      <button
-                        class="row-action retry-lead"
-                        data-id="${escapeHTML(id)}"
-                        title="Retry"
-                      >
-                        ↻
-                      </button>
-                    `
-                    : ""
-                }
-
-                <button
-                  class="row-action delete-lead"
-                  data-id="${escapeHTML(id)}"
-                  title="Delete"
-                >
-                  ×
-                </button>
-
-              </div>
-
-            </td>
-
-          </tr>
-        `;
+        </tr>
+      `;
     })
     .join("");
-
-  attachLeadActions();
-
-  updateBulkBar();
 }
 
-/*
-|--------------------------------------------------------------------------
-| Initials
-|--------------------------------------------------------------------------
-*/
-
-function getInitials(value) {
-  if (!value) return "?";
-
-  const parts = String(value).trim().split(/\s+/).filter(Boolean);
-
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-/*
-|--------------------------------------------------------------------------
-| Lead actions
-|--------------------------------------------------------------------------
-*/
-
-function attachLeadActions() {
-  $$(".lead-checkbox").forEach((checkbox) => {
-    checkbox.addEventListener("change", () => {
-      const id = checkbox.dataset.id;
-
-      if (checkbox.checked) {
-        state.selectedLeads.add(id);
-      } else {
-        state.selectedLeads.delete(id);
-      }
-
-      updateBulkBar();
-    });
-  });
-
-  $$(".delete-lead").forEach((button) => {
-    button.addEventListener("click", () => deleteLead(button.dataset.id));
-  });
-
-  $$(".unsubscribe-lead").forEach((button) => {
-    button.addEventListener("click", () => unsubscribeLead(button.dataset.id));
-  });
-
-  $$(".retry-lead").forEach((button) => {
-    button.addEventListener("click", () => retryLead(button.dataset.id));
-  });
-}
-
-/*
-|--------------------------------------------------------------------------
-| Delete lead
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   LEAD ACTIONS
+   ========================================================= */
 
 async function deleteLead(id) {
-  if (!confirm("Delete this lead permanently?")) {
-    return;
-  }
+  if (!id) return;
+
+  const confirmed = window.confirm("Delete this lead permanently?");
+
+  if (!confirmed) return;
 
   try {
-    await apiRequest(`/api/leads/${encodeURIComponent(id)}`, {
+    await api(`/api/leads/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
 
@@ -529,112 +762,65 @@ async function deleteLead(id) {
 
     showToast("Lead deleted successfully.");
 
-    await refreshAll();
+    await refreshLeadData();
   } catch (error) {
     showToast(error.message, "error");
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Unsubscribe lead
-|--------------------------------------------------------------------------
-*/
-
 async function unsubscribeLead(id) {
-  if (!confirm("Unsubscribe this lead?")) {
-    return;
-  }
+  if (!id) return;
 
   try {
-    await apiRequest(`/api/leads/${encodeURIComponent(id)}/unsubscribe`, {
+    await api(`/api/leads/${encodeURIComponent(id)}/unsubscribe`, {
       method: "POST",
     });
 
     showToast("Lead unsubscribed.");
 
-    await refreshAll();
+    await refreshLeadData();
   } catch (error) {
     showToast(error.message, "error");
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Retry lead
-|--------------------------------------------------------------------------
-*/
-
 async function retryLead(id) {
+  if (!id) return;
+
   try {
-    await apiRequest(`/api/leads/${encodeURIComponent(id)}/retry`, {
+    await api(`/api/leads/${encodeURIComponent(id)}/retry`, {
       method: "POST",
     });
 
     showToast("Lead moved back to pending.");
 
-    await refreshAll();
+    await refreshLeadData();
   } catch (error) {
     showToast(error.message, "error");
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Select all
-|--------------------------------------------------------------------------
-*/
+async function bulkAction(endpoint, message) {
+  const ids = Array.from(state.selectedLeads);
 
-$("#selectAll")?.addEventListener("change", (event) => {
-  const checked = event.target.checked;
+  if (!ids.length) {
+    showToast("Select at least one lead first.", "warning");
 
-  state.leads.forEach((lead) => {
-    if (checked) {
-      state.selectedLeads.add(lead._id);
-    } else {
-      state.selectedLeads.delete(lead._id);
-    }
-  });
-
-  renderLeads();
-});
-
-/*
-|--------------------------------------------------------------------------
-| Bulk bar
-|--------------------------------------------------------------------------
-*/
-
-function updateBulkBar() {
-  const bar = $("#bulkBar");
-  const count = $("#selectedCount");
-
-  if (!bar || !count) return;
-
-  const selected = state.selectedLeads.size;
-
-  count.textContent = selected;
-
-  bar.classList.toggle("hidden", selected === 0);
-}
-
-/*
-|--------------------------------------------------------------------------
-| Bulk action helper
-|--------------------------------------------------------------------------
-*/
-
-async function performBulkAction(endpoint, confirmation) {
-  const ids = [...state.selectedLeads];
-
-  if (!ids.length) return;
-
-  if (confirmation && !confirm(confirmation)) {
     return;
   }
 
+  const buttons = [
+    $("#bulkRetryBtn"),
+    $("#bulkUnsubscribeBtn"),
+    $("#bulkDeleteBtn"),
+  ].filter(Boolean);
+
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+
   try {
-    const data = await apiRequest(endpoint, {
+    await api(endpoint, {
       method: "POST",
 
       body: JSON.stringify({
@@ -644,189 +830,267 @@ async function performBulkAction(endpoint, confirmation) {
 
     state.selectedLeads.clear();
 
-    showToast(data.message || "Bulk action completed.");
+    showToast(message);
 
-    await refreshAll();
+    await refreshLeadData();
   } catch (error) {
     showToast(error.message, "error");
+  } finally {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
   }
 }
 
-$("#bulkDelete")?.addEventListener("click", () =>
-  performBulkAction("/api/leads/bulk-delete", "Delete all selected leads?"),
-);
+async function refreshLeadData() {
+  await Promise.all([
+    loadLeads(),
+    loadStats(),
+    loadRecentLeads(),
+    updatePendingCount(),
+  ]);
+}
 
-$("#bulkUnsubscribe")?.addEventListener("click", () =>
-  performBulkAction(
-    "/api/leads/bulk-unsubscribe",
-    "Unsubscribe all selected leads?",
-  ),
-);
+/* =========================================================
+   LEAD EVENT HANDLERS
+   ========================================================= */
 
-$("#bulkRetry")?.addEventListener("click", () =>
-  performBulkAction(
-    "/api/leads/bulk-retry",
-    "Retry all selected failed leads?",
-  ),
-);
+function setupLeadEvents() {
+  $("#leadSearch")?.addEventListener(
+    "input",
+    debounce((event) => {
+      state.search = event.target.value.trim();
 
-/*
-|--------------------------------------------------------------------------
-| Search
-|--------------------------------------------------------------------------
-*/
+      state.page = 1;
 
-let searchTimer = null;
+      loadLeads();
+    }, 350),
+  );
 
-$("#leadSearch")?.addEventListener("input", (event) => {
-  clearTimeout(searchTimer);
-
-  searchTimer = setTimeout(() => {
-    state.search = event.target.value;
+  $("#leadStatusFilter")?.addEventListener("change", (event) => {
+    state.status = event.target.value;
 
     state.page = 1;
 
     loadLeads();
-  }, 350);
-});
+  });
 
-/*
-|--------------------------------------------------------------------------
-| Status filter
-|--------------------------------------------------------------------------
-*/
+  $("#selectAllLeads")?.addEventListener("change", (event) => {
+    const checked = event.target.checked;
 
-$("#statusFilter")?.addEventListener("change", (event) => {
-  state.status = event.target.value;
+    state.leads.forEach((lead) => {
+      if (!lead._id) return;
 
-  state.page = 1;
+      if (checked) {
+        state.selectedLeads.add(lead._id);
+      } else {
+        state.selectedLeads.delete(lead._id);
+      }
+    });
 
-  loadLeads();
-});
+    renderLeads();
+  });
 
-/*
-|--------------------------------------------------------------------------
-| Clear filters
-|--------------------------------------------------------------------------
-*/
+  $("#leadsBody")?.addEventListener("change", (event) => {
+    const checkbox = event.target.closest(".lead-checkbox");
 
-$("#clearFilters")?.addEventListener("click", () => {
-  state.search = "";
-  state.status = "";
-  state.page = 1;
+    if (!checkbox) return;
 
-  $("#leadSearch").value = "";
-  $("#statusFilter").value = "";
+    const id = checkbox.dataset.id;
 
-  loadLeads();
-});
+    if (!id) return;
 
-/*
-|--------------------------------------------------------------------------
-| Pagination
-|--------------------------------------------------------------------------
-*/
+    if (checkbox.checked) {
+      state.selectedLeads.add(id);
+    } else {
+      state.selectedLeads.delete(id);
+    }
+  });
 
-function renderPagination(pagination) {
-  const info = $("#paginationInfo");
+  $("#leadsBody")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
 
-  const current = $("#currentPage");
+    if (!button) return;
 
-  if (!info || !current) return;
+    const id = button.dataset.id;
 
-  const page = pagination.page || state.page;
+    const action = button.dataset.action;
 
-  const total = pagination.total || 0;
+    if (action === "delete") {
+      deleteLead(id);
+    }
 
-  const limit = pagination.limit || state.limit;
+    if (action === "unsubscribe") {
+      unsubscribeLead(id);
+    }
 
-  const start = total === 0 ? 0 : (page - 1) * limit + 1;
+    if (action === "retry") {
+      retryLead(id);
+    }
+  });
 
-  const end = Math.min(page * limit, total);
+  $("#bulkDeleteBtn")?.addEventListener("click", () => {
+    const ids = Array.from(state.selectedLeads);
 
-  info.textContent =
-    total === 0 ? "Showing 0 leads" : `Showing ${start}–${end} of ${total}`;
+    if (!ids.length) {
+      showToast("Select at least one lead first.", "warning");
 
-  current.textContent = page;
+      return;
+    }
 
-  $("#previousPage").disabled = page <= 1;
+    const confirmed = window.confirm(`Delete ${ids.length} selected lead(s)?`);
 
-  $("#nextPage").disabled = page >= (pagination.totalPages || 1);
+    if (!confirmed) return;
 
-  const selectAll = $("#selectAll");
+    bulkAction("/api/leads/bulk-delete", "Selected leads deleted.");
+  });
 
-  if (selectAll) {
-    selectAll.checked =
-      state.leads.length > 0 &&
-      state.leads.every((lead) => state.selectedLeads.has(lead._id));
+  $("#bulkUnsubscribeBtn")?.addEventListener("click", () => {
+    bulkAction("/api/leads/bulk-unsubscribe", "Selected leads unsubscribed.");
+  });
+
+  $("#bulkRetryBtn")?.addEventListener("click", () => {
+    bulkAction(
+      "/api/leads/bulk-retry",
+      "Selected leads moved back to pending.",
+    );
+  });
+
+  $("#prevPage")?.addEventListener("click", () => {
+    if (state.page <= 1) return;
+
+    state.page -= 1;
+
+    loadLeads();
+  });
+
+  $("#nextPage")?.addEventListener("click", () => {
+    if (state.page >= state.totalPages) {
+      return;
+    }
+
+    state.page += 1;
+
+    loadLeads();
+  });
+}
+
+/* =========================================================
+   PAGINATION
+   ========================================================= */
+
+function renderPagination() {
+  setText(
+    "#paginationInfo",
+    `${state.totalLeads} lead${state.totalLeads === 1 ? "" : "s"} · Page ${
+      state.page
+    } of ${state.totalPages}`,
+  );
+
+  const prev = $("#prevPage");
+  const next = $("#nextPage");
+
+  if (prev) {
+    prev.disabled = state.page <= 1;
+  }
+
+  if (next) {
+    next.disabled = state.page >= state.totalPages;
   }
 }
 
-$("#previousPage")?.addEventListener("click", () => {
-  if (state.page <= 1) return;
+/* =========================================================
+   IMPORT
+   ========================================================= */
 
-  state.page--;
+function setupImport() {
+  const input = $("#csvFile");
 
-  loadLeads();
-});
+  const form = $("#importForm");
 
-$("#nextPage")?.addEventListener("click", () => {
-  if (state.page >= state.totalPages) {
-    return;
-  }
+  const filename = $("#selectedFileName");
 
-  state.page++;
+  input?.addEventListener("change", () => {
+    const file = input.files?.[0];
 
-  loadLeads();
-});
+    if (!file) {
+      if (filename) {
+        filename.textContent = "";
+      }
 
-/*
-|--------------------------------------------------------------------------
-| CSV Import
-|--------------------------------------------------------------------------
-*/
+      return;
+    }
 
-$("#csvFile")?.addEventListener("change", async (event) => {
-  const file = event.target.files?.[0];
+    if (filename) {
+      filename.textContent = `${file.name} · ${formatFileSize(file.size)}`;
+    }
+  });
 
-  if (!file) return;
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-  try {
+    const file = input?.files?.[0];
+
+    if (!file) {
+      showToast("Please select a CSV file.", "warning");
+
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      showToast("The CSV file must be smaller than 2MB.", "error");
+
+      return;
+    }
+
     const formData = new FormData();
 
     formData.append("file", file);
 
-    const data = await apiRequest("/api/leads/import", {
-      method: "POST",
-      body: formData,
-    });
+    const button = $("#importBtn");
 
-    showToast(data.message || "CSV imported successfully.");
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = `<span class="spinner"></span> Importing...`;
+    }
 
-    event.target.value = "";
+    try {
+      const data = await api("/api/leads/import", {
+        method: "POST",
+        body: formData,
+      });
 
-    state.page = 1;
+      showToast(data?.message || "Leads imported successfully.");
 
-    await refreshAll();
-    switchSection("leads");
-  } catch (error) {
-    showToast(error.message, "error");
+      form.reset();
 
-    event.target.value = "";
-  }
-});
+      if (filename) {
+        filename.textContent = "";
+      }
 
-/*
-|--------------------------------------------------------------------------
-| Campaign status
-|--------------------------------------------------------------------------
-*/
+      await refreshAll();
+
+      switchSection("leads");
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Import Leads";
+      }
+    }
+  });
+}
+
+/* =========================================================
+   CAMPAIGN
+   ========================================================= */
 
 async function loadCampaignStatus() {
   try {
-    const data = await apiRequest("/api/campaign/status");
+    const data = await api("/api/campaign/status");
 
-    state.campaign = data.campaign || null;
+    state.campaign = data?.campaign || data || null;
 
     renderCampaignStatus();
   } catch (error) {
@@ -834,148 +1098,123 @@ async function loadCampaignStatus() {
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Render campaign
-|--------------------------------------------------------------------------
-*/
-
 function renderCampaignStatus() {
   const campaign = state.campaign;
 
   if (!campaign) {
-    setCampaignUI(null);
-    return;
-  }
+    setText("#campaignStatusText", "Idle");
 
-  const progress = campaign.progress || {};
+    setText("#campaignProgressText", "0%");
 
-  const percentage = Number(progress.percentage || 0);
+    setWidth("#campaignProgressBar", 0);
 
-  $("#overviewCampaignTitle").textContent = campaign.subject || "Campaign";
+    setText("#campaignTotal", "0");
 
-  $("#overviewCampaignStatus").textContent = capitalize(
-    campaign.status || "idle",
-  );
+    setText("#campaignSent", "0");
 
-  $("#overviewProgressText").textContent = `${percentage}%`;
+    setText("#campaignFailed", "0");
 
-  $("#overviewProgressBar").style.width = `${percentage}%`;
+    setText("#overviewCampaignText", "No active campaign");
 
-  $("#overviewSent").textContent = formatNumber(progress.sent);
+    setText("#overviewCampaignProgress", "0%");
 
-  $("#overviewFailed").textContent = formatNumber(progress.failed);
-
-  $("#overviewRemaining").textContent = formatNumber(progress.remaining);
-
-  $("#campaignStatusTitle").textContent = campaign.subject || "Campaign";
-
-  $("#campaignStatusBadge").textContent = capitalize(campaign.status || "idle");
-
-  $("#campaignProgressBar").style.width = `${percentage}%`;
-
-  $("#campaignProgressPercent").textContent = `${percentage}%`;
-
-  $("#campaignSent").textContent = formatNumber(progress.sent);
-
-  $("#campaignFailed").textContent = formatNumber(progress.failed);
-
-  $("#campaignRemaining").textContent = formatNumber(progress.remaining);
-
-  updateCampaignButtons(campaign.status);
-}
-
-/*
-|--------------------------------------------------------------------------
-| Empty campaign UI
-|--------------------------------------------------------------------------
-*/
-
-function setCampaignUI(campaign) {
-  if (!campaign) {
-    $("#overviewCampaignTitle").textContent = "No campaign";
-
-    $("#overviewCampaignStatus").textContent = "Idle";
-
-    $("#overviewProgressText").textContent = "0%";
-
-    $("#overviewProgressBar").style.width = "0%";
-
-    $("#overviewSent").textContent = "0";
-
-    $("#overviewFailed").textContent = "0";
-
-    $("#overviewRemaining").textContent = "0";
-
-    $("#campaignStatusTitle").textContent = "No active campaign";
-
-    $("#campaignStatusBadge").textContent = "Idle";
-
-    $("#campaignProgressBar").style.width = "0%";
-
-    $("#campaignProgressPercent").textContent = "0%";
-
-    $("#campaignSent").textContent = "0";
-
-    $("#campaignFailed").textContent = "0";
-
-    $("#campaignRemaining").textContent = "0";
+    setWidth("#overviewProgressBar", 0);
 
     updateCampaignButtons("idle");
+
+    return;
   }
+
+  const total = Number(campaign.totalCount || 0);
+
+  const sent = Number(campaign.sentCount || 0);
+
+  const failed = Number(campaign.failedCount || 0);
+
+  const progress = total > 0 ? Math.round(((sent + failed) / total) * 100) : 0;
+
+  const status = campaign.status || "idle";
+
+  setText("#campaignStatusText", status);
+
+  setText("#campaignProgressText", `${progress}%`);
+
+  setWidth("#campaignProgressBar", progress);
+
+  setText("#campaignTotal", total);
+
+  setText("#campaignSent", sent);
+
+  setText("#campaignFailed", failed);
+
+  setText(
+    "#overviewCampaignText",
+    status === "idle" ? "No active campaign" : status,
+  );
+
+  setText("#overviewCampaignProgress", `${progress}%`);
+
+  setWidth("#overviewProgressBar", progress);
+
+  updateCampaignStatusDot("#campaignStatusDot", status);
+
+  updateCampaignStatusDot("#overviewCampaignDot", status);
+
+  updateCampaignButtons(status);
 }
 
-/*
-|--------------------------------------------------------------------------
-| Campaign buttons
-|--------------------------------------------------------------------------
-*/
+function updateCampaignStatusDot(selector, status) {
+  const dot = $(selector);
+
+  if (!dot) return;
+
+  dot.className = "status-dot";
+
+  if (["running", "paused", "failed", "completed"].includes(status)) {
+    dot.classList.add(status);
+  }
+}
 
 function updateCampaignButtons(status) {
-  const start = $("#startCampaign");
+  const start = $("#startCampaignBtn");
 
-  const pause = $("#pauseCampaign");
+  const pause = $("#pauseCampaignBtn");
 
-  const stop = $("#stopCampaign");
+  const stop = $("#stopCampaignBtn");
 
-  if (!start || !pause || !stop) {
-    return;
+  if (start) {
+    start.disabled = status === "running";
   }
 
-  if (status === "running") {
-    start.disabled = true;
-    pause.disabled = false;
-    stop.disabled = false;
-    return;
+  if (pause) {
+    pause.disabled = status !== "running";
   }
 
-  if (status === "paused") {
-    start.disabled = false;
-    pause.disabled = true;
-    stop.disabled = false;
-
-    start.textContent = "▶ Resume Campaign";
-
-    return;
+  if (stop) {
+    stop.disabled = !["running", "paused"].includes(status);
   }
-
-  start.disabled = false;
-  pause.disabled = true;
-  stop.disabled = true;
-
-  start.textContent = "▶ Start Campaign";
 }
 
-/*
-|--------------------------------------------------------------------------
-| Start campaign
-|--------------------------------------------------------------------------
-*/
+async function updatePendingCount() {
+  try {
+    const data = await api("/api/leads/stats");
+
+    const stats = data?.stats || data || {};
+
+    setText("#pendingCount", stats.pending ?? 0);
+  } catch (error) {
+    console.error("Pending count error:", error);
+  }
+}
+
+/* =========================================================
+   START CAMPAIGN
+   ========================================================= */
 
 async function startCampaign() {
-  const subject = $("#campaignSubject").value.trim();
+  const subject = $("#campaignSubject")?.value.trim();
 
-  const message = $("#campaignMessage").value.trim();
+  const message = $("#campaignMessage")?.value.trim();
 
   if (!subject) {
     showToast("Campaign subject is required.", "warning");
@@ -989,8 +1228,15 @@ async function startCampaign() {
     return;
   }
 
+  const button = $("#startCampaignBtn");
+
+  if (button) {
+    button.disabled = true;
+    button.innerHTML = `<span class="spinner"></span> Starting...`;
+  }
+
   try {
-    const data = await apiRequest("/api/campaign/start", {
+    const data = await api("/api/campaign/start", {
       method: "POST",
 
       body: JSON.stringify({
@@ -999,180 +1245,111 @@ async function startCampaign() {
       }),
     });
 
-    showToast(data.message || "Campaign started.");
+    state.campaign = data?.campaign || data || null;
 
-    await loadCampaignStatus();
-    await loadStats();
+    showToast(data?.message || "Campaign started.");
+
+    renderCampaignStatus();
+
+    await updatePendingCount();
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    if (button) {
+      button.disabled = state.campaign?.status === "running";
+      button.textContent = "Start Campaign";
+    }
+  }
+}
+
+/* =========================================================
+   PAUSE CAMPAIGN
+   ========================================================= */
+
+async function pauseCampaign() {
+  try {
+    const data = await api("/api/campaign/pause", {
+      method: "POST",
+    });
+
+    state.campaign = data?.campaign || data || state.campaign;
+
+    showToast(data?.message || "Campaign paused.", "warning");
+
+    renderCampaignStatus();
   } catch (error) {
     showToast(error.message, "error");
   }
 }
 
-$("#startCampaign")?.addEventListener("click", startCampaign);
+/* =========================================================
+   STOP CAMPAIGN
+   ========================================================= */
 
-/*
-|--------------------------------------------------------------------------
-| Pause campaign
-|--------------------------------------------------------------------------
-*/
+async function stopCampaign() {
+  const confirmed = window.confirm("Stop the current campaign?");
 
-$("#pauseCampaign")?.addEventListener("click", async () => {
+  if (!confirmed) return;
+
   try {
-    const data = await apiRequest("/api/campaign/pause", {
+    const data = await api("/api/campaign/stop", {
       method: "POST",
     });
 
-    showToast(data.message || "Campaign paused.");
+    state.campaign = data?.campaign || data || state.campaign;
 
-    await loadCampaignStatus();
+    showToast(data?.message || "Campaign stopped.", "warning");
+
+    renderCampaignStatus();
   } catch (error) {
     showToast(error.message, "error");
   }
-});
+}
 
-/*
-|--------------------------------------------------------------------------
-| Stop campaign
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   CAMPAIGN FORM
+   ========================================================= */
 
-$("#stopCampaign")?.addEventListener("click", async () => {
-  if (!confirm("Stop the current campaign?")) {
-    return;
-  }
+function setupCampaign() {
+  $("#campaignForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
 
-  try {
-    const data = await apiRequest("/api/campaign/stop", {
-      method: "POST",
-    });
+    startCampaign();
+  });
 
-    showToast(data.message || "Campaign stopped.");
+  $("#pauseCampaignBtn")?.addEventListener("click", pauseCampaign);
 
-    await loadCampaignStatus();
-  } catch (error) {
-    showToast(error.message, "error");
-  }
-});
-
-/*
-|--------------------------------------------------------------------------
-| Test email
-|--------------------------------------------------------------------------
-*/
-
-$("#sendTestEmail")?.addEventListener("click", async () => {
-  const to = $("#testEmail").value.trim();
-
-  const subject = $("#campaignSubject").value.trim();
-
-  const message = $("#campaignMessage").value.trim();
-
-  if (!to) {
-    showToast("Enter a test recipient.", "warning");
-
-    return;
-  }
-
-  if (!subject || !message) {
-    showToast("Enter the campaign subject and message first.", "warning");
-
-    return;
-  }
-
-  try {
-    const button = $("#sendTestEmail");
-
-    button.disabled = true;
-    button.textContent = "Sending...";
-
-    const data = await apiRequest("/api/campaign/test-email", {
-      method: "POST",
-
-      body: JSON.stringify({
-        to,
-        subject,
-        message,
-      }),
-    });
-
-    showToast(data.message || "Test email sent.");
-  } catch (error) {
-    showToast(error.message, "error");
-  } finally {
-    const button = $("#sendTestEmail");
-
-    button.disabled = false;
-    button.textContent = "Send Test";
-  }
-});
-
-/*
-|--------------------------------------------------------------------------
-| Campaign preview
-|--------------------------------------------------------------------------
-*/
-
-$("#previewCampaign")?.addEventListener("click", () => {
-  const subject = $("#campaignSubject").value.trim();
-
-  const message = $("#campaignMessage").value.trim();
-
-  $("#previewSubject").textContent = subject || "No subject";
+  $("#stopCampaignBtn")?.addEventListener("click", stopCampaign);
 
   /*
-    |--------------------------------------------------------------------------
-    | Fake lead for preview
-    |--------------------------------------------------------------------------
-    */
+  Variable insertion
+  */
 
-  const previewName = "John";
-
-  const previewCompany = "Example Company";
-
-  const previewEmail = "john@example.com";
-
-  const personalized = message
-    .replace(/{{\s*name\s*}}/gi, previewName)
-    .replace(/{{\s*company\s*}}/gi, previewCompany)
-    .replace(/{{\s*email\s*}}/gi, previewEmail);
-
-  $("#previewMessage").textContent = personalized;
-
-  $("#previewModal").classList.remove("hidden");
-});
-
-/*
-|--------------------------------------------------------------------------
-| Close preview
-|--------------------------------------------------------------------------
-*/
-
-$("#closePreview")?.addEventListener("click", () => {
-  $("#previewModal").classList.add("hidden");
-});
-
-$("#previewModal")?.addEventListener("click", (event) => {
-  if (event.target === $("#previewModal")) {
-    $("#previewModal").classList.add("hidden");
-  }
-});
-
-/*
-|--------------------------------------------------------------------------
-| Variables
-|--------------------------------------------------------------------------
-*/
-
-$$(".variable").forEach((button) => {
-  button.addEventListener("click", () => {
-    insertVariable(button.dataset.variable);
+  $$("[data-variable]").forEach((button) => {
+    button.addEventListener("click", () => {
+      insertVariable(button.dataset.variable);
+    });
   });
-});
+
+  /*
+  Character count
+  */
+
+  $("#campaignMessage")?.addEventListener("input", updateMessageCount);
+
+  /*
+  Preview
+  */
+
+  $("#previewCampaignBtn")?.addEventListener("click", previewCampaign);
+}
 
 function insertVariable(variable) {
   const textarea = $("#campaignMessage");
 
-  if (!textarea) return;
+  if (!textarea || !variable) {
+    return;
+  }
 
   const start = textarea.selectionStart;
 
@@ -1184,76 +1361,159 @@ function insertVariable(variable) {
 
   textarea.focus();
 
-  textarea.selectionStart = start + variable.length;
+  const cursor = start + variable.length;
 
-  textarea.selectionEnd = start + variable.length;
+  textarea.setSelectionRange(cursor, cursor);
 
-  updateCharacterCount();
+  updateMessageCount();
 }
 
-/*
-|--------------------------------------------------------------------------
-| Character count
-|--------------------------------------------------------------------------
-*/
+function updateMessageCount() {
+  const message = $("#campaignMessage")?.value || "";
 
-$("#campaignMessage")?.addEventListener("input", updateCharacterCount);
-
-function updateCharacterCount() {
-  const textarea = $("#campaignMessage");
-
-  const counter = $("#characterCount");
-
-  if (!textarea || !counter) {
-    return;
-  }
-
-  const count = textarea.value.length;
-
-  counter.textContent = `${formatNumber(count)} characters`;
+  setText("#messageCount", `${message.length} characters`);
 }
 
-/*
-|--------------------------------------------------------------------------
-| SMTP
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   PREVIEW
+   ========================================================= */
+
+function previewCampaign() {
+  const subject = $("#campaignSubject")?.value || "";
+
+  const message = $("#campaignMessage")?.value || "";
+
+  setText("#previewSubject", subject || "No subject");
+
+  setText("#previewMessage", message || "No message");
+
+  openModal("previewModal");
+}
+
+/* =========================================================
+   MODALS
+   ========================================================= */
+
+function openModal(id) {
+  const modal = document.getElementById(id);
+
+  if (!modal) return;
+
+  modal.classList.add("active");
+
+  document.body.style.overflow = "hidden";
+}
+
+function closeModal(id) {
+  const modal = document.getElementById(id);
+
+  if (!modal) return;
+
+  modal.classList.remove("active");
+
+  document.body.style.overflow = "";
+}
+
+function setupModals() {
+  $$(".modal-backdrop").forEach((modal) => {
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) {
+        closeModal(modal.id);
+      }
+    });
+  });
+}
+
+/* =========================================================
+   TEST EMAIL
+   ========================================================= */
+
+function setupTestEmail() {
+  $("#testEmailForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const recipient = $("#testEmailRecipient")?.value.trim();
+
+    const subject = $("#testEmailSubject")?.value.trim();
+
+    const message = $("#testEmailMessage")?.value.trim();
+
+    if (!recipient || !subject || !message) {
+      showToast("Recipient, subject and message are required.", "warning");
+
+      return;
+    }
+
+    const button = $("#testEmailBtn");
+
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = `<span class="spinner"></span> Sending...`;
+    }
+
+    try {
+      const data = await api("/api/campaign/test-email", {
+        method: "POST",
+
+        body: JSON.stringify({
+          to: recipient,
+          subject,
+          text: message,
+          message,
+        }),
+      });
+
+      showToast(data?.message || "Test email sent successfully.");
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Send Test Email";
+      }
+    }
+  });
+}
+
+/* =========================================================
+   SMTP
+   ========================================================= */
 
 async function loadSMTPStatus() {
   try {
-    const data = await apiRequest("/api/campaign/mailer-status");
+    const data = await api("/api/campaign/mailer-status");
 
-    const configured = Boolean(data.configured);
+    const configured = Boolean(data?.configured);
 
-    $("#smtpHost").textContent = data.host || "—";
+    setText("#smtpStatusText", configured ? "Configured" : "Not configured");
 
-    $("#smtpPort").textContent = data.port || "—";
+    setText("#smtpHost", data?.host || "—");
 
-    $("#smtpSecure").textContent = data.secure ? "Yes" : "No";
+    setText("#smtpPort", data?.port || "—");
 
-    $("#smtpFrom").textContent = data.from || "—";
+    setText("#smtpFrom", data?.from || "—");
 
-    $("#smtpBadge").textContent = configured ? "Configured" : "Not configured";
+    const dot = $("#smtpStatusDot");
 
-    $("#smtpMiniText").textContent = configured
-      ? "Configured"
-      : "Not configured";
+    if (dot) {
+      dot.className = "status-dot";
 
-    $("#smtpMini")?.classList.toggle("offline", !configured);
+      dot.classList.add(configured ? "completed" : "failed");
+    }
+
+    setText("#systemSMTPStatus", configured ? "Ready" : "Offline");
   } catch (error) {
     console.error("SMTP status error:", error);
 
-    $("#smtpBadge").textContent = "Unavailable";
+    setText("#smtpStatusText", "Unavailable");
 
-    $("#smtpMiniText").textContent = "Unavailable";
+    setText("#systemSMTPStatus", "Error");
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Campaign history
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   HISTORY
+   ========================================================= */
 
 async function loadCampaignHistory() {
   const container = $("#historyList");
@@ -1262,19 +1522,31 @@ async function loadCampaignHistory() {
 
   container.innerHTML = `
     <div class="empty-state">
-      Loading campaign history...
+      <div class="spinner"></div>
     </div>
   `;
 
   try {
-    const data = await apiRequest("/api/campaign/history");
+    const data = await api("/api/campaign/history");
 
-    const campaigns = data.campaigns || [];
+    const campaigns = data?.campaigns || data?.history || data?.data || [];
 
     if (!campaigns.length) {
       container.innerHTML = `
         <div class="empty-state">
-          No campaigns yet.
+
+          <div class="empty-icon">
+            ◷
+          </div>
+
+          <div class="empty-title">
+            No campaign history
+          </div>
+
+          <div class="empty-text">
+            Completed campaigns will appear here.
+          </div>
+
         </div>
       `;
 
@@ -1283,73 +1555,57 @@ async function loadCampaignHistory() {
 
     container.innerHTML = campaigns
       .map((campaign) => {
-        const progress = campaign.progress || {};
+        const total = Number(campaign.totalCount || 0);
+
+        const sent = Number(campaign.sentCount || 0);
+
+        const failed = Number(campaign.failedCount || 0);
 
         return `
             <div class="history-item">
 
               <div class="history-main">
 
-                <div class="history-icon">
-                  ✉
+                <div class="history-subject">
+                  ${escapeHTML(campaign.subject || "Untitled Campaign")}
                 </div>
 
-                <div>
-
-                  <strong>
-                    ${escapeHTML(campaign.subject)}
-                  </strong>
-
-                  <span>
-                    Created
-                    ${formatDate(campaign.createdAt)}
-                  </span>
-
+                <div class="history-date">
+                  ${formatDateTime(campaign.createdAt || campaign.startedAt)}
                 </div>
 
               </div>
-
-
-              <div class="history-progress">
-
-                <div class="mini-progress">
-                  <div
-                    class="progress-bar"
-                    style="width:${Number(progress.percentage || 0)}%"
-                  ></div>
-                </div>
-
-                <small>
-                  ${Number(progress.percentage || 0)}% complete
-                </small>
-
-              </div>
-
 
               <div class="history-stats">
 
-                <span>
+                <span class="history-stat">
+                  Total:
                   <strong>
-                    ${formatNumber(progress.sent)}
+                    ${total}
                   </strong>
-                  sent
                 </span>
 
-                <span>
+                <span class="history-stat">
+                  Sent:
                   <strong>
-                    ${formatNumber(progress.failed)}
+                    ${sent}
                   </strong>
-                  failed
+                </span>
+
+                <span class="history-stat">
+                  Failed:
+                  <strong>
+                    ${failed}
+                  </strong>
+                </span>
+
+                <span class="badge badge-${escapeHTML(
+                  campaign.status || "pending",
+                )}">
+                  ${escapeHTML(campaign.status || "unknown")}
                 </span>
 
               </div>
-
-
-              <span
-                class="status-badge status-${escapeHTML(campaign.status)}"
-              >
-                ${escapeHTML(capitalize(campaign.status))}
-              </span>
 
             </div>
           `;
@@ -1357,39 +1613,59 @@ async function loadCampaignHistory() {
       .join("");
   } catch (error) {
     container.innerHTML = `
-      <div class="empty-state error-state">
-        ${escapeHTML(error.message)}
+      <div class="empty-state">
+
+        <div class="empty-title">
+          Failed to load history
+        </div>
+
+        <div class="empty-text">
+          ${escapeHTML(error.message)}
+        </div>
+
       </div>
     `;
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Pending count
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   HEALTH
+   ========================================================= */
 
-async function updatePendingCount() {
+async function checkHealth() {
   try {
-    const data = await apiRequest("/api/leads/stats");
+    const data = await api("/api/health");
 
-    const stats = data.stats || data;
+    const healthy = data?.ok === true;
 
-    $("#campaignPendingCount").textContent = formatNumber(stats.pending);
+    setText("#healthStatus", healthy ? "Online" : "Warning");
+
+    setText(
+      "#healthMessage",
+      healthy
+        ? "API is responding normally."
+        : "API returned an unexpected response.",
+    );
   } catch (error) {
-    console.error("Pending count error:", error);
+    setText("#healthStatus", "Offline");
+
+    setText("#healthMessage", error.message || "API unavailable.");
   }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Refresh everything
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   REFRESH
+   ========================================================= */
 
 async function refreshAll() {
-  await Promise.all([loadStats(), loadSMTPStatus(), loadCampaignStatus()]);
+  await Promise.allSettled([
+    loadStats(),
+    loadRecentLeads(),
+    loadCampaignStatus(),
+    updatePendingCount(),
+    loadSMTPStatus(),
+    checkHealth(),
+  ]);
 
   if (state.currentSection === "leads") {
     await loadLeads();
@@ -1398,130 +1674,175 @@ async function refreshAll() {
   if (state.currentSection === "history") {
     await loadCampaignHistory();
   }
-
-  if (state.currentSection === "campaign") {
-    await updatePendingCount();
-  }
 }
-
-/*
-|--------------------------------------------------------------------------
-| Refresh button
-|--------------------------------------------------------------------------
-*/
-
-$("#refreshButton")?.addEventListener("click", async () => {
-  const button = $("#refreshButton");
-
-  button.classList.add("rotating");
-
-  try {
-    await refreshAll();
-
-    showToast("Dashboard refreshed.");
-  } finally {
-    setTimeout(() => {
-      button.classList.remove("rotating");
-    }, 500);
-  }
-});
-
-/*
-|--------------------------------------------------------------------------
-| Automatic refresh
-|--------------------------------------------------------------------------
-*/
 
 function startAutoRefresh() {
-  clearInterval(state.refreshTimer);
+  if (state.refreshTimer) {
+    clearInterval(state.refreshTimer);
+  }
 
   state.refreshTimer = setInterval(async () => {
-    await loadStats();
-    await loadCampaignStatus();
-
     /*
-        |--------------------------------------------------------------------------
-        | Only reload the visible dynamic section
-        |--------------------------------------------------------------------------
+        Don't constantly refresh while
+        the user is typing in a form.
         */
 
-    if (state.currentSection === "leads") {
-      await loadLeads();
+    if (
+      state.currentSection === "campaign" ||
+      state.currentSection === "test-email"
+    ) {
+      await loadCampaignStatus();
+      await updatePendingCount();
+      return;
     }
 
-    if (state.currentSection === "history") {
-      await loadCampaignHistory();
+    await refreshAll();
+  }, 15000);
+}
+
+/* =========================================================
+   KEYBOARD SHORTCUTS
+   ========================================================= */
+
+function setupKeyboard() {
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      $$(".modal-backdrop.active").forEach((modal) => {
+        closeModal(modal.id);
+      });
     }
-  }, 10000);
+
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+
+      switchSection("leads");
+
+      setTimeout(() => {
+        $("#leadSearch")?.focus();
+      }, 100);
+    }
+  });
 }
 
-/*
-|--------------------------------------------------------------------------
-| Health check
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   DEBOUNCE
+   ========================================================= */
 
-async function checkHealth() {
-  try {
-    await apiRequest("/api/health");
+function debounce(callback, delay = 300) {
+  let timeout;
 
-    document.body.classList.add("api-online");
-  } catch (error) {
-    document.body.classList.add("api-offline");
+  return (...args) => {
+    clearTimeout(timeout);
 
-    console.error("API health check failed:", error);
-  }
+    timeout = setTimeout(() => callback(...args), delay);
+  };
 }
 
-/*
-|--------------------------------------------------------------------------
-| Keyboard shortcuts
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   FILE SIZE
+   ========================================================= */
 
-document.addEventListener("keydown", (event) => {
-  /*
-    |--------------------------------------------------------------------------
-    | Escape closes modal
-    |--------------------------------------------------------------------------
-    */
-
-  if (event.key === "Escape") {
-    $("#previewModal")?.classList.add("hidden");
+function formatFileSize(bytes) {
+  if (!bytes) {
+    return "0 B";
   }
 
+  const units = ["B", "KB", "MB", "GB"];
+
+  const index = Math.floor(Math.log(bytes) / Math.log(1024));
+
+  return `${(bytes / Math.pow(1024, index)).toFixed(
+    index === 0 ? 0 : 1,
+  )} ${units[index]}`;
+}
+
+/* =========================================================
+   INITIALIZATION
+   ========================================================= */
+
+async function init() {
+  console.log("CWF Lead Outreach V1.5 initialized.");
+
   /*
-    |--------------------------------------------------------------------------
-    | Ctrl/Cmd + K focuses search
-    |--------------------------------------------------------------------------
-    */
+  ---------------------------------------------------------
+  Setup UI
+  ---------------------------------------------------------
+  */
 
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-    event.preventDefault();
+  setupNavigation();
 
-    switchSection("leads");
+  setupPublicPageActions();
 
-    $("#leadSearch")?.focus();
-  }
-});
+  setupMobileMenu();
 
-/*
-|--------------------------------------------------------------------------
-| Initial boot
-|--------------------------------------------------------------------------
-*/
+  setupLeadEvents();
 
-async function boot() {
-  updateCharacterCount();
+  setupImport();
 
-  await Promise.all([
-    checkHealth(),
+  setupCampaign();
+
+  setupTestEmail();
+
+  setupModals();
+
+  setupKeyboard();
+
+  /*
+  ---------------------------------------------------------
+  Initial data
+  ---------------------------------------------------------
+  */
+
+  await Promise.allSettled([
     loadStats(),
-    loadSMTPStatus(),
+    loadRecentLeads(),
     loadCampaignStatus(),
+    updatePendingCount(),
+    loadSMTPStatus(),
+    checkHealth(),
   ]);
 
+  /*
+  ---------------------------------------------------------
+  Message count
+  ---------------------------------------------------------
+  */
+
+  updateMessageCount();
+
+  /*
+  ---------------------------------------------------------
+  Auto refresh
+  ---------------------------------------------------------
+  */
+
   startAutoRefresh();
+
+  /*
+  ---------------------------------------------------------
+  Server error
+  ---------------------------------------------------------
+  */
+
+  if (window.__SERVER_ERROR__) {
+    showToast(window.__SERVER_ERROR__, "error", "Server Error");
+  }
+
+  /*
+  ---------------------------------------------------------
+  Ensure Overview is visible
+  ---------------------------------------------------------
+  */
+
+  switchSection("dashboard");
 }
 
-boot();
+/* =========================================================
+   CLEANUP
+   ========================================================= */
+
+window.addEventListener("beforeunload", () => {
+  if (state.refreshTimer) {
+    clearInterval(state.refreshTimer);
+  }
+});
